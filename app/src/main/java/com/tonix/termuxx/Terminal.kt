@@ -76,7 +76,7 @@ class TerminalSession(val id: Int, name: String, private val home: File) {
         }
     }
 
-    private fun setCwd(p: String) {
+    private fun updateCwd(p: String) {
         val h = home.absolutePath
         cwd = when {
             p == h -> "~"
@@ -90,7 +90,7 @@ class TerminalSession(val id: Int, name: String, private val home: File) {
         val parts = text.split("\n")
         for (i in 0 until parts.size - 1) {
             val l = parts[i]
-            if (l.startsWith(marker)) setCwd(l.removePrefix(marker)) else append(l)
+            if (l.startsWith(marker)) updateCwd(l.removePrefix(marker)) else append(l)
         }
         partial = parts.last()
         tail = if (partial.startsWith("\u0001")) "" else partial
