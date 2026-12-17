@@ -1,0 +1,73 @@
+package com.tonix.termuxx
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+
+enum class Screen { Terminal, Projects, Editor, Graph, Wifi, Ai, Settings, About }
+enum class Mode { DEV, CYBER }
+
+object Holder { var state: AppState? = null }
+
+class AppState(val ctx: Context) {
+    val settings = AppSettings(ctx)
+    val home = File(ctx.filesDir, "home").also { it.mkdirs() }
+    val projectsDir = File(ctx.filesDir, "projects").also { it.mkdirs() }
+    val sessions = mutableStateListOf<TerminalSession>()
+    var current by mutableIntStateOf(0)
+    var mode by mutableStateOf(if (settings.mode.value == "cyber") Mode.CYBER else Mode.DEV)
+    val stack = mutableStateListOf(Screen.Terminal)
+    var maintenance by mutableStateOf("PKG: idle")
+    var activeProject by mutableStateOf<String?>(null)
+    var editorPath by mutableStateOf<String?>(null)
+    var editorText by mutableStateOf("")
+    var dirty by mutableStateOf(false)
+    var hosts by mutableStateOf<List<Host>>(emptyList())
+    var aiPrompt by mutableStateOf("")
+    private var counter = 0
+
+    init { newTab() }
+
+    fun newTab(name: String? = null) {
+        counter++
+        val n = name ?: "${if (mode == Mode.CYBER) "cyber" else "dev"}-$counter"
+        sessions.add(TerminalSession(counter, n, home))
+        current = sessions.lastIndex
+        Maintenance.run(this)
+    }
+
+    fun duplicate(i: Int) { newTab(sessions[i].name + "-copy") }
+
+    fun closeTab(i: Int) {
+        sessions[i].close()
+        sessions.removeAt(i)
+        if (sessions.isEmpty()) newTab() else current = current.coerceIn(0, sessions.lastIndex)
+    }
+
+    fun setMode(m: Mode) {
+        mode = m
+        settings.mode.set(if (m == Mode.CYBER) "cyber" else "dev")
+        Maintenance.run(this)
+    }
+
+    fun go(s: Screen) { if (stack.last() != s) stack.add(s) }
+
+    fun goRoot(s: Screen) {
+        stack.clear(); stack.add(Screen.Terminal)
+        if (s != Screen.Terminal) stack.add(s)
+    }
+
+    fun back(): Boolean {
+        if (stack.size > 1) { stack.removeAt(stack.lastIndex); return true }
+        return false
+    }
+
+    fun runInTerminal(cmd: String) {
+        sessions.getOrNull(current)?.send(cmd)
+        goRoot(Screen.Terminal)
+    }
+}

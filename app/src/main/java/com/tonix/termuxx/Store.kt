@@ -1,0 +1,83 @@
+package com.tonix.termuxx
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import java.security.MessageDigest
+
+class BoolPref(private val sp: SharedPreferences, private val key: String, def: Boolean) {
+    var value by mutableStateOf(sp.getBoolean(key, def))
+        private set
+    fun set(v: Boolean) { value = v; sp.edit().putBoolean(key, v).apply() }
+}
+
+class StrPref(private val sp: SharedPreferences, private val key: String, def: String) {
+    var value by mutableStateOf(sp.getString(key, def) ?: def)
+        private set
+    fun set(v: String) { value = v; sp.edit().putString(key, v).apply() }
+}
+
+class IntPref(private val sp: SharedPreferences, private val key: String, def: Int) {
+    var value by mutableStateOf(sp.getInt(key, def))
+        private set
+    fun set(v: Int) { value = v; sp.edit().putInt(key, v).apply() }
+}
+
+class LongPref(private val sp: SharedPreferences, private val key: String, def: Long) {
+    var value by mutableStateOf(sp.getLong(key, def))
+        private set
+    fun set(v: Long) { value = v; sp.edit().putLong(key, v).apply() }
+}
+
+class AppSettings(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val secure: SharedPreferences = try {
+        val mk = MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            ctx, "secure_store", mk,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (e: Exception) {
+        ctx.getSharedPreferences("secure_fallback", Context.MODE_PRIVATE)
+    }
+
+    val edex = BoolPref(sp, "edex", true)
+    val textColor = StrPref(sp, "text_color", "red")
+    val syntax = StrPref(sp, "syntax", "neon")
+    val fontSize = IntPref(sp, "font_size", 13)
+    val telemetry = BoolPref(sp, "telemetry", true)
+    val boot = BoolPref(sp, "boot", true)
+    val bootSpeed = IntPref(sp, "boot_speed", 2)
+    val autoUpdate = BoolPref(sp, "auto_update", true)
+    val meteredOk = BoolPref(sp, "metered_ok", false)
+    val usbMode = BoolPref(sp, "usb_mode", false)
+    val lastUpdate = LongPref(sp, "last_update", 0L)
+    val mode = StrPref(sp, "mode", "dev")
+    val model = StrPref(sp, "gemini_model", "gemini-2.5-flash")
+    val secureScreen = BoolPref(sp, "secure_screen", false)
+    val apiKey = StrPref(secure, "gemini_key", "")
+    val pin = StrPref(secure, "pin_hash", "")
+
+    fun hash(p: String): String =
+        MessageDigest.getInstance("SHA-256").digest(("txx:$p").toByteArray()).joinToString("") { "%02x".format(it) }
+}
+
+fun textColorOf(name: String): Color = when (name) {
+    "white" -> C.white
+    "purple" -> C.purple
+    else -> C.redText
+}
+
+class Palette(val kw: Color, val str: Color, val num: Color, val com: Color, val tag: Color)
+
+fun paletteOf(name: String): Palette = when (name) {
+    "ocean" -> Palette(Color(0xFF6CB6FF), Color(0xFF7EE787), Color(0xFFFFA657), Color(0xFF6E7681), Color(0xFF79C0FF))
+    "mono" -> Palette(Color(0xFFFFFFFF), Color(0xFFBBBBBB), Color(0xFFDDDDDD), Color(0xFF666666), Color(0xFFFFFFFF))
+    else -> Palette(Color(0xFFB66DFF), Color(0xFF3DDC84), Color(0xFFFFB020), Color(0xFF7A7A85), Color(0xFFFF2A2A))
+}
