@@ -338,10 +338,11 @@ fun TerminalScreen(state: AppState) {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
+        val sideW = maxWidth * 0.36f
         val showPanel = edex && !state.zen && imeBottom == 0
         if (landscape && showPanel && s.hudOpen.value) {
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.width(maxWidth * 0.36f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                Column(Modifier.width(sideW).fillMaxHeight().verticalScroll(rememberScrollState())) {
                     Widgets(state, stats, true)
                 }
                 TermPane(state, session, storageOk, Modifier.weight(1f).fillMaxHeight())
