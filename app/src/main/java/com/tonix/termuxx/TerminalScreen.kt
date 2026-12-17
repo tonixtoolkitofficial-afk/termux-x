@@ -12,6 +12,7 @@ import android.os.SystemClock
 import kotlin.math.max
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
