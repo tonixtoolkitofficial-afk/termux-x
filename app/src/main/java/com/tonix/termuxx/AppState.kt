@@ -48,7 +48,7 @@ class AppState(val ctx: Context) {
         if (sessions.isEmpty()) newTab() else current = current.coerceIn(0, sessions.lastIndex)
     }
 
-    fun setMode(m: Mode) {
+    fun switchMode(m: Mode) {
         mode = m
         settings.mode.set(if (m == Mode.CYBER) "cyber" else "dev")
         Maintenance.run(this)

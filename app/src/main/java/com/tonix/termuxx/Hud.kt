@@ -159,12 +159,12 @@ fun DrawerContent(state: AppState, close: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             DrawerItem(Icons.Filled.Terminal, "Terminal", cur == Screen.Terminal) { state.goRoot(Screen.Terminal); close() }
             ModeCard("Developer", "Code, web and scripts", Icons.Filled.Code, state.mode == Mode.DEV, C.purple,
-                onClick = { state.setMode(Mode.DEV); state.goRoot(Screen.Terminal); close() }) {
+                onClick = { state.switchMode(Mode.DEV); state.goRoot(Screen.Terminal); close() }) {
                 DrawerItem(Icons.Filled.Folder, "Projects", cur == Screen.Projects) { state.goRoot(Screen.Projects); close() }
                 DrawerItem(Icons.Filled.Edit, "Editor & Live Preview", cur == Screen.Editor) { state.goRoot(Screen.Editor); close() }
             }
             ModeCard("Cyber Security", "Network and wireless lab", Icons.Filled.Security, state.mode == Mode.CYBER, C.red,
-                onClick = { state.setMode(Mode.CYBER); state.goRoot(Screen.Terminal); close() }) {
+                onClick = { state.switchMode(Mode.CYBER); state.goRoot(Screen.Terminal); close() }) {
                 DrawerItem(Icons.Filled.Wifi, "Wi-Fi, Interfaces, USB", cur == Screen.Wifi) { state.goRoot(Screen.Wifi); close() }
                 DrawerItem(Icons.Filled.Hub, "Network Graph", cur == Screen.Graph) { state.goRoot(Screen.Graph); close() }
             }
