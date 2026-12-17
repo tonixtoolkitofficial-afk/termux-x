@@ -11,7 +11,10 @@ import java.io.File
 enum class Screen { Terminal, Projects, Editor, Graph, Wifi, Ai, Settings, About }
 enum class Mode { DEV, CYBER }
 
-object Holder { var state: AppState? = null }
+object Holder {
+    var state: AppState? = null
+    var requestStorage: (() -> Unit)? = null
+}
 
 class AppState(val ctx: Context) {
     val settings = AppSettings(ctx)
@@ -28,9 +31,14 @@ class AppState(val ctx: Context) {
     var dirty by mutableStateOf(false)
     var hosts by mutableStateOf<List<Host>>(emptyList())
     var aiPrompt by mutableStateOf("")
+    var zen by mutableStateOf(false)
     private var counter = 0
 
-    init { newTab() }
+    init {
+        C.accentName = settings.accent.value
+        Storage.links(home)
+        newTab()
+    }
 
     fun newTab(name: String? = null) {
         counter++

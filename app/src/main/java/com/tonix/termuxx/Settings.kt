@@ -56,26 +56,44 @@ fun SettingsScreen(state: AppState) {
             Sect("Appearance")
             Text("Terminal theme", color = C.white)
             Spacer(Modifier.height(6.dp))
-            ChoiceRow(listOf("edex" to "eDEX-UI HUD", "normal" to "Normal terminal"), if (s.edex.value) "edex" else "normal") {
-                s.edex.set(it == "edex"); toast(ctx, if (it == "edex") "eDEX-UI HUD on" else "Normal terminal on")
+            ChoiceRow(listOf("edex" to "eDEX-UI HUD", "normal" to "Normal Terminal"), if (s.edex.value) "edex" else "normal") {
+                s.edex.set(it == "edex"); toast(ctx, if (it == "edex") "eDEX-UI HUD on" else "Normal Terminal on")
             }
             Spacer(Modifier.height(12.dp))
-            Text("Text color", color = C.white)
+            Text("Accent color", color = C.white)
             Spacer(Modifier.height(6.dp))
-            ChoiceRow(listOf("red" to "Red", "white" to "White", "purple" to "Purple"), s.textColor.value) { s.textColor.set(it) }
+            ChoiceRow(
+                listOf("mono" to "B&W", "red" to "Red", "purple" to "Purple", "cyan" to "Cyan", "green" to "Green", "amber" to "Amber"),
+                s.accent.value
+            ) { s.accent.set(it); C.accentName = it }
+            Spacer(Modifier.height(12.dp))
+            Text("Terminal text color", color = C.white)
+            Spacer(Modifier.height(6.dp))
+            ChoiceRow(
+                listOf("white" to "White", "red" to "Red", "purple" to "Purple", "cyan" to "Cyan", "green" to "Green"),
+                s.textColor.value
+            ) { s.textColor.set(it) }
             Spacer(Modifier.height(6.dp))
             Text("Sample: ls -la /sdcard", color = textColorOf(s.textColor.value), fontFamily = FontFamily.Monospace, fontSize = s.fontSize.value.sp)
             Spacer(Modifier.height(12.dp))
             Text("Editor syntax colors", color = C.white)
             Spacer(Modifier.height(6.dp))
-            ChoiceRow(listOf("neon" to "Neon", "ocean" to "Ocean", "mono" to "Mono"), s.syntax.value) { s.syntax.set(it) }
+            ChoiceRow(listOf("mono" to "Mono", "neon" to "Neon", "ocean" to "Ocean"), s.syntax.value) { s.syntax.set(it) }
             Spacer(Modifier.height(12.dp))
             Text("Font size: ${s.fontSize.value}", color = C.white)
             Slider(
                 value = s.fontSize.value.toFloat(), onValueChange = { s.fontSize.set(it.toInt()) }, valueRange = 10f..20f, steps = 9,
                 colors = SliderDefaults.colors(thumbColor = C.red, activeTrackColor = C.red)
             )
-            SwitchRow("Telemetry cards", "CPU, RAM, storage, battery and network in the HUD", s.telemetry.value) { s.telemetry.set(it) }
+        }
+        HudCard(Modifier.fillMaxWidth()) {
+            Sect("Widgets (eDEX-UI theme)")
+            SwitchRow("Clock", "Large system clock with date and uptime", s.wClock.value) { s.wClock.set(it) }
+            SwitchRow("Rotating globe", "Wireframe globe animation", s.wGlobe.value) { s.wGlobe.set(it) }
+            SwitchRow("Network monitor", "Speed graph, ping and data used", s.wNet.value) { s.wNet.set(it) }
+            SwitchRow("System telemetry", "CPU, memory, storage and power cards", s.telemetry.value) { s.telemetry.set(it) }
+            SwitchRow("Widget panel open", "Turn off to give the terminal more room", s.hudOpen.value) { s.hudOpen.set(it) }
+            SwitchRow("Dot-grid background", "Subtle eDEX style grid", s.grid.value) { s.grid.set(it) }
         }
         HudCard(Modifier.fillMaxWidth()) {
             Sect("Startup")

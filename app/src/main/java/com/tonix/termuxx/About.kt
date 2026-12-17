@@ -37,7 +37,7 @@ fun AboutScreen() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(painterResource(R.drawable.logo), null, Modifier.size(150.dp))
+        Logo(150.dp)
         Text("TERMUX X", color = C.red, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
         Text("Version 1.0.0", color = C.muted, fontSize = 12.sp)
         HudCard(Modifier.fillMaxWidth()) {

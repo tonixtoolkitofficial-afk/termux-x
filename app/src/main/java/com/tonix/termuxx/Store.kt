@@ -48,8 +48,14 @@ class AppSettings(ctx: Context) {
     }
 
     val edex = BoolPref(sp, "edex", true)
-    val textColor = StrPref(sp, "text_color", "red")
-    val syntax = StrPref(sp, "syntax", "neon")
+    val accent = StrPref(sp, "accent2", "mono")
+    val wClock = BoolPref(sp, "w_clock", true)
+    val wGlobe = BoolPref(sp, "w_globe", true)
+    val wNet = BoolPref(sp, "w_net", true)
+    val hudOpen = BoolPref(sp, "hud_open", true)
+    val grid = BoolPref(sp, "grid", true)
+    val textColor = StrPref(sp, "text_color2", "white")
+    val syntax = StrPref(sp, "syntax2", "mono")
     val fontSize = IntPref(sp, "font_size", 13)
     val telemetry = BoolPref(sp, "telemetry", true)
     val boot = BoolPref(sp, "boot", true)
@@ -69,9 +75,11 @@ class AppSettings(ctx: Context) {
 }
 
 fun textColorOf(name: String): Color = when (name) {
-    "white" -> C.white
-    "purple" -> C.purple
-    else -> C.redText
+    "red" -> Color(0xFFFF4D4D)
+    "purple" -> Color(0xFFB66DFF)
+    "cyan" -> Color(0xFF00E5FF)
+    "green" -> Color(0xFF39FF14)
+    else -> Color(0xFFFFFFFF)
 }
 
 class Palette(val kw: Color, val str: Color, val num: Color, val com: Color, val tag: Color)

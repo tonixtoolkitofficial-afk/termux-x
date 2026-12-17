@@ -9,7 +9,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -19,17 +23,31 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.*
 
 object C {
+    var accentName by mutableStateOf("mono")
     val bg = Color(0xFF000000)
-    val panel = Color(0xFF0B0B10)
-    val panel2 = Color(0xFF15151D)
-    val red = Color(0xFFFF2A2A)
-    val redText = Color(0xFFFF4D4D)
-    val redDim = Color(0xFF7A0F0F)
-    val purple = Color(0xFFB66DFF)
-    val white = Color(0xFFF2F2F2)
-    val muted = Color(0xFF8A8A96)
+    val panel = Color(0xFF000000)
+    val panel2 = Color(0xFF0D0D0D)
+    val white = Color(0xFFFFFFFF)
+    val muted = Color(0xFF9A9A9A)
     val green = Color(0xFF3DDC84)
     val amber = Color(0xFFFFB020)
+    val red: Color get() = when (accentName) {
+        "red" -> Color(0xFFFF2A2A)
+        "purple" -> Color(0xFFB66DFF)
+        "cyan" -> Color(0xFF00E5FF)
+        "green" -> Color(0xFF39FF14)
+        "amber" -> Color(0xFFFFB020)
+        else -> Color(0xFFFFFFFF)
+    }
+    val redDim: Color get() = when (accentName) {
+        "red" -> Color(0xFF7A0F0F)
+        "purple" -> Color(0xFF4B2A75)
+        "cyan" -> Color(0xFF006B77)
+        "green" -> Color(0xFF1B6B0A)
+        "amber" -> Color(0xFF7A5200)
+        else -> Color(0xFF6A6A6A)
+    }
+    val purple: Color get() = if (accentName == "mono") Color(0xFFBDBDBD) else Color(0xFFB66DFF)
 }
 
 fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
@@ -38,7 +56,7 @@ fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LON
 fun TermuxXTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = C.red, onPrimary = Color.White, secondary = C.purple,
+            primary = C.red, onPrimary = Color.Black, secondary = C.purple,
             background = C.bg, onBackground = C.white, surface = C.panel, onSurface = C.white,
             surfaceVariant = C.panel2, outline = C.redDim
         ),
@@ -47,18 +65,33 @@ fun TermuxXTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
+fun Logo(size: Dp, modifier: Modifier = Modifier, alpha: Float = 1f) {
+    val mono = C.accentName == "mono"
+    val k = 1.9f
+    val bw = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+        .30f * k, .59f * k, .11f * k, 0f, 0f,
+        .30f * k, .59f * k, .11f * k, 0f, 0f,
+        .30f * k, .59f * k, .11f * k, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f
+    )))
+    Image(painterResource(R.drawable.logo), null, modifier.size(size).alpha(alpha), colorFilter = if (mono) bw else null)
+}
+
+val HudShape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
+val KeyShape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp)
+
+@Composable
 fun HudCard(
     modifier: Modifier = Modifier,
     accent: Color = C.red,
     pad: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(C.panel2, C.panel)))
-            .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = .9f), accent.copy(alpha = .15f), accent.copy(alpha = .6f))), shape)
+            .clip(HudShape)
+            .background(C.bg)
+            .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = .95f), accent.copy(alpha = .3f), accent.copy(alpha = .75f))), HudShape)
             .padding(pad),
         content = content
     )
@@ -73,23 +106,23 @@ fun HudButton(
     icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val fg = if (filled) Color.Black else C.white
     Row(
         modifier
             .heightIn(min = 44.dp)
-            .clip(shape)
-            .background(if (filled) accent.copy(alpha = .25f) else Color.Transparent)
-            .border(1.dp, accent.copy(alpha = if (filled) .9f else .5f), shape)
+            .clip(KeyShape)
+            .background(if (filled) accent else Color.Transparent)
+            .border(1.dp, accent.copy(alpha = if (filled) 1f else .6f), KeyShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = if (filled) Color.Black else accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, color = C.white, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
     }
 }
 
@@ -111,8 +144,8 @@ fun SwitchRow(title: String, desc: String, checked: Boolean, onChange: (Boolean)
         Switch(
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White, checkedTrackColor = C.red,
-                uncheckedThumbColor = C.muted, uncheckedTrackColor = C.panel2
+                checkedThumbColor = Color.Black, checkedTrackColor = C.red, checkedBorderColor = C.red,
+                uncheckedThumbColor = C.muted, uncheckedTrackColor = C.bg, uncheckedBorderColor = C.muted
             )
         )
     }

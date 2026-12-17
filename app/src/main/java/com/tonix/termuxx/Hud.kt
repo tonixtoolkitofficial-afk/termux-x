@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
@@ -47,7 +48,23 @@ fun AppRoot(state: AppState) {
         if (state.settings.secureScreen.value) w?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    Box(
+        Modifier.fillMaxSize().background(C.bg)
+            .then(
+                if (state.settings.edex.value && state.settings.grid.value) Modifier.drawBehind {
+                    val step = 18.dp.toPx()
+                    val pts = ArrayList<Offset>()
+                    var y = step / 2
+                    while (y < size.height) {
+                        var x = step / 2
+                        while (x < size.width) { pts.add(Offset(x, y)); x += step }
+                        y += step
+                    }
+                    drawPoints(pts, PointMode.Points, Color(0x22FFFFFF), 2f, StrokeCap.Round)
+                } else Modifier
+            )
+            .systemBarsPadding().imePadding()
+    ) {
         when {
             !booted -> BootScreen(state.settings) { booted = true }
             !unlocked -> LockScreen(state.settings) { unlocked = true }
@@ -68,8 +85,8 @@ fun Shell(state: AppState) {
         drawerState = drawer,
         drawerContent = { DrawerContent(state) { scope.launch { drawer.close() } } }
     ) {
-        Column(Modifier.fillMaxSize().background(C.bg)) {
-            TopBar(state, screen) { scope.launch { drawer.open() } }
+        Column(Modifier.fillMaxSize()) {
+            if (!(state.zen && screen == Screen.Terminal)) TopBar(state, screen) { scope.launch { drawer.open() } }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (screen) {
                     Screen.Terminal -> TerminalScreen(state)
@@ -97,7 +114,7 @@ fun TopBar(state: AppState, screen: Screen, openMenu: () -> Unit) {
         if (state.stack.size > 1) {
             IconButton(onClick = { state.back() }) { Icon(Icons.Filled.ArrowBack, "Back", tint = C.white) }
         }
-        Image(painterResource(R.drawable.logo), null, Modifier.size(30.dp))
+        Logo(30.dp)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(titleOf(screen), color = C.white, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
@@ -149,7 +166,7 @@ fun DrawerContent(state: AppState, close: () -> Unit) {
     ModalDrawerSheet(drawerContainerColor = C.panel, drawerContentColor = C.white) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(56.dp))
+                Logo(56.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("TERMUX X", color = C.red, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 3.sp)
