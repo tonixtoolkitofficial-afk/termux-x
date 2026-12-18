@@ -3,6 +3,7 @@ name: Android Build
 on:
   push:
     branches: [ main ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,28 +18,32 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Build debug APK
+      - name: Lint, unit tests, debug and release APKs
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleDebug --console=plain --stacktrace > build.log 2>&1
+          ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease --console=plain --stacktrace > build.log 2>&1
           code=$?
           tail -n 30 build.log
           if [ $code -ne 0 ]; then
-            msg=$(grep -E "^e: |error:|What went wrong|Execution failed|Could not" -A3 build.log | head -90 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            msg=$(grep -E "^e: |error:|What went wrong|Execution failed|Could not|FAILED|AssertionError|Exception:" -A3 build.log | head -120 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=Build errors::$msg"
           fi
           exit $code
-      - name: Upload APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: TERMUX-X-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: TERMUX-X-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
       - name: Publish release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk TERMUX-X.apk
+          cp app/build/outputs/apk/debug/app-debug.apk TERMUX-X-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk TERMUX-X-release.apk
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest TERMUX-X.apk --title "TERMUX X (latest build)" --notes "Debug APK built by GitHub Actions. Enable install from unknown sources to install."
+          gh release create latest TERMUX-X-release.apk TERMUX-X-debug.apk --title "TERMUX X (latest build)" --notes "Sideload APKs built by GitHub Actions. Uninstall the original Termux first (same app id)."

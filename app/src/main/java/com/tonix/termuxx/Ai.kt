@@ -82,7 +82,7 @@ fun AiScreen(state: AppState) {
         if (q.isBlank() || busy) return
         var prompt = q
         if (attach) {
-            val tail = state.sessions.getOrNull(state.current)?.lines?.takeLast(60)?.joinToString("\n")?.takeLast(4000) ?: ""
+            val tail = state.sessions.getOrNull(state.current)?.emu?.tailText(60)?.takeLast(4000) ?: ""
             prompt = "Terminal output (last lines):\n$tail\n\nQuestion: $q"
         }
         msgs.add(Msg(true, q))

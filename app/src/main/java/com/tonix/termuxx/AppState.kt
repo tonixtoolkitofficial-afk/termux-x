@@ -18,7 +18,7 @@ object Holder {
 
 class AppState(val ctx: Context) {
     val settings = AppSettings(ctx)
-    val home = File(ctx.filesDir, "home").also { it.mkdirs() }
+    val home = Env.home(ctx).also { it.mkdirs() }
     val projectsDir = File(ctx.filesDir, "projects").also { it.mkdirs() }
     val sessions = mutableStateListOf<TerminalSession>()
     var current by mutableIntStateOf(0)
@@ -36,14 +36,29 @@ class AppState(val ctx: Context) {
 
     init {
         C.accentName = settings.accent.value
+        Env.repair(ctx)
         Storage.links(home)
+        startService()
+        if (Env.hasBootstrap(ctx) || settings.skipSetup.value) newTab()
+    }
+
+    fun startService() {
+        try { ctx.startForegroundService(android.content.Intent(ctx, SessionService::class.java)) } catch (_: Exception) {}
+    }
+
+    fun restartAll() {
+        sessions.toList().forEach { it.close() }
+        sessions.clear()
+        current = 0
+        Env.repair(ctx)
         newTab()
+        goRoot(Screen.Terminal)
     }
 
     fun newTab(name: String? = null) {
         counter++
         val n = name ?: "${if (mode == Mode.CYBER) "cyber" else "dev"}-$counter"
-        sessions.add(TerminalSession(counter, n, home))
+        sessions.add(TerminalSession(counter, n, ctx))
         current = sessions.lastIndex
         Maintenance.run(this)
     }

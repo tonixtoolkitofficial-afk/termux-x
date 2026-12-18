@@ -48,6 +48,13 @@ class AppSettings(ctx: Context) {
     }
 
     val edex = BoolPref(sp, "edex", true)
+    val keepAwake = BoolPref(sp, "keep_awake", true)
+    val skipSetup = BoolPref(sp, "skip_setup", false)
+    val maskSecrets = BoolPref(sp, "mask_secrets", false)
+    val haptic = BoolPref(sp, "haptic", true)
+    val swipeTabs = BoolPref(sp, "swipe_tabs", true)
+    val confirmDanger = BoolPref(sp, "confirm_danger", true)
+    val logSessions = BoolPref(sp, "log_sessions", false)
     val accent = StrPref(sp, "accent2", "mono")
     val wClock = BoolPref(sp, "w_clock", true)
     val wGlobe = BoolPref(sp, "w_globe", true)

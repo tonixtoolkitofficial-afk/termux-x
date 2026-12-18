@@ -14,36 +14,43 @@ object Maintenance {
 
     fun run(state: AppState, force: Boolean = false) {
         val s = state.settings
+        val ctx = state.ctx
         if (!force && !s.autoUpdate.value) return
-        if (!force && System.currentTimeMillis() - s.lastUpdate.value < 6 * 3600_000L) {
+        if (!Env.hasBootstrap(ctx)) { state.maintenance = "PKG: not installed"; return }
+        val needEssentials = !File(Env.prefix(ctx), ".txx_essentials").exists()
+        if (!force && !needEssentials && System.currentTimeMillis() - s.lastUpdate.value < 6 * 3600_000L) {
             state.maintenance = "PKG: fresh"
             return
         }
         if (!busy.compareAndSet(false, true)) return
-        val cm = state.ctx.getSystemService(ConnectivityManager::class.java)
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            state.maintenance = "PKG: offline, skipped"; busy.set(false); return
+            state.maintenance = "PKG: offline"; busy.set(false); return
         }
         if (!force && cm.isActiveNetworkMetered && !s.meteredOk.value) {
             state.maintenance = "PKG: metered, skipped"; busy.set(false); return
         }
         state.maintenance = "PKG: updating..."
-        val ctx = state.ctx
         Thread {
             val log = File(ctx.filesDir, "logs/maintenance.log").also { it.parentFile?.mkdirs() }
             var code = -1
             val result = try {
-                val prefix = File(ctx.filesDir, "usr/bin").absolutePath
-                val script = "if command -v pkg >/dev/null 2>&1; then pkg update -y && pkg upgrade -y; else echo 'pkg not found'; exit 127; fi"
-                val pb = ProcessBuilder("/system/bin/sh", "-c", script)
-                pb.environment()["PATH"] = "$prefix:/system/bin:/system/xbin"
+                File(ctx.cacheDir, "apt/archives/partial").mkdirs()
+                val opts = "-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+                val extra = if (needEssentials) " && apt-get install $opts git nmap curl wget openssh" else ""
+                val script = "apt-get update && apt-get $opts dist-upgrade$extra"
+                val pb = ProcessBuilder(File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", script)
+                Env.applyTo(pb, ctx)
+                pb.environment()["DEBIAN_FRONTEND"] = "noninteractive"
+                pb.directory(Env.home(ctx))
                 pb.redirectErrorStream(true)
                 val p = pb.start()
                 val outText = p.inputStream.bufferedReader().readText()
                 code = p.waitFor()
                 log.appendText("[${Date()}] exit=$code\n${outText.takeLast(4000)}\n\n")
-                when (code) { 0 -> "ready"; 127 -> "no pkg installed"; else -> "failed ($code)" }
+                if (code == 0 && needEssentials) File(Env.prefix(ctx), ".txx_essentials").writeText("ok")
+                when (code) { 0 -> "ready"; else -> "failed ($code)" }
             } catch (e: Exception) {
                 log.appendText("[${Date()}] error: ${e.message}\n")
                 "error"
@@ -51,7 +58,7 @@ object Maintenance {
             if (code == 0) s.lastUpdate.set(System.currentTimeMillis())
             Handler(Looper.getMainLooper()).post {
                 state.maintenance = "PKG: $result"
-                Toast.makeText(ctx, "Package maintenance: $result", Toast.LENGTH_SHORT).show()
+                if (force || code != 0) Toast.makeText(ctx, "Package maintenance: $result", Toast.LENGTH_SHORT).show()
                 busy.set(false)
             }
         }.start()
