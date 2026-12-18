@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -336,7 +338,7 @@ fun InputSink(session: TerminalSession, focus: FocusRequester) {
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.None, autoCorrect = false,
-            keyboardType = KeyboardType.VisiblePassword, imeAction = ImeAction.Send
+            keyboardType = KeyboardType.Password, imeAction = ImeAction.Send
         ),
         keyboardActions = KeyboardActions(onSend = { session.enter() })
     )
