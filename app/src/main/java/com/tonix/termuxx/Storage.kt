@@ -21,7 +21,7 @@ object Storage {
         )
     }
 
-    /** Termux-style ~/storage shortcuts. */
+    /** Termux-style ~/storage shortcuts: shared, downloads, dcim, pictures, music, movies, documents. */
     fun links(home: File) {
         try {
             val dir = File(home, "storage").also { it.mkdirs() }

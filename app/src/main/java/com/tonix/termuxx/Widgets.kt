@@ -51,76 +51,125 @@ import kotlinx.coroutines.launch
 
 data class Stats(
     val cpu: Int = 0, val ram: Int = 0, val ramText: String = "-", val storage: Int = 0, val storageText: String = "-",
-    val batt: Int = 0, val temp: Float = 0f, val charging: Boolean = false,
+    val batt: Int = 0, val temp: Float = 0f, val charging: Boolean = false, val volt: Int = 0, val thermal: String = "-",
     val rx: Long = 0, val tx: Long = 0,
     val rxHist: List<Float> = List(40) { 0f }, val txHist: List<Float> = List(40) { 0f },
-    val ping: Int = -1, val totalRx: Long = 0, val totalTx: Long = 0, val online: Boolean = true, val ip: String = "-"
+    val cpuHist: List<Float> = List(40) { 0f }, val ramHist: List<Float> = List(40) { 0f },
+    val ping: Int = -1, val totalRx: Long = 0, val totalTx: Long = 0, val online: Boolean = true, val ip: String = "-",
+    val pubIp: String = "-", val iface: String = "-", val pktRx: Long = 0, val pktTx: Long = 0,
+    val procs: Int = 0, val conns: Int = -1
 )
 
-@Composable
-fun rememberStats(active: Boolean): State<Stats> {
-    val ctx = LocalContext.current
-    val st = remember { mutableStateOf(Stats()) }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        var lastCpu = android.os.Process.getElapsedCpuTime()
-        var lastWall = SystemClock.elapsedRealtime()
-        val baseRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0)
-        val baseTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0)
-        var lastRx = baseRx
-        var lastTx = baseTx
-        var ping = -1
-        var ip = "-"
-        var online = true
-        var tick = 0
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        while (true) {
-            delay(2000)
-            val cpu = android.os.Process.getElapsedCpuTime()
-            val wall = SystemClock.elapsedRealtime()
-            val dw = max(1L, wall - lastWall)
-            val cpuPct = ((cpu - lastCpu) * 100 / dw).toInt().coerceIn(0, 100)
-            val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0)
-            val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0)
-            val rxRate = (rx - lastRx) * 1000 / dw
-            val txRate = (tx - lastTx) * 1000 / dw
-            lastCpu = cpu; lastWall = wall; lastRx = rx; lastTx = tx
-            if (tick % 3 == 0) {
-                val info = try { readNet(ctx) } catch (e: Exception) { null }
-                if (info != null) { ip = info.ip; online = info.connected }
-                ping = withContext(Dispatchers.IO) {
-                    try {
+/** Background sampler that feeds every dashboard with live system data (runs inside the foreground service process). */
+object Telemetry {
+    val stats = mutableStateOf(Stats())
+    private var started = false
+
+    private fun cpuTimes(): Pair<Long, Long>? = try {
+        val l = java.io.File("/proc/stat").bufferedReader().use { it.readLine() }
+        val v = l.trim().split(Regex("\\s+")).drop(1).map { it.toLong() }
+        v.sum() to (v[3] + v.getOrElse(4) { 0L })
+    } catch (e: Exception) { null }
+
+    private fun countConns(): Int = try {
+        var n = 0
+        for (f in listOf("/proc/net/tcp", "/proc/net/tcp6")) {
+            java.io.File(f).bufferedReader().useLines { seq -> seq.drop(1).forEach { if (it.trim().split(Regex("\\s+")).getOrNull(3) == "01") n++ } }
+        }
+        n
+    } catch (e: Exception) { -1 }
+
+    private fun fetchPublicIp(): String = try {
+        val c = java.net.URL("https://api.ipify.org").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 4000; c.readTimeout = 4000
+        c.inputStream.bufferedReader().readText().trim().take(45)
+    } catch (e: Exception) { "-" }
+
+    fun start(ctx: Context) {
+        if (started) return
+        started = true
+        val app = ctx.applicationContext
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread {
+            var lastCpu = android.os.Process.getElapsedCpuTime()
+            var lastWall = SystemClock.elapsedRealtime()
+            var lastSys = cpuTimes()
+            val baseRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0)
+            val baseTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0)
+            var lastRx = baseRx; var lastTx = baseTx
+            var lastPR = TrafficStats.getTotalRxPackets().coerceAtLeast(0)
+            var lastPT = TrafficStats.getTotalTxPackets().coerceAtLeast(0)
+            var ping = -1; var ip = "-"; var iface = "-"; var online = true; var pub = "-"
+            var tick = 0
+            var prev = Stats()
+            val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            while (true) {
+                try { Thread.sleep(2000) } catch (_: InterruptedException) {}
+                val cpu = android.os.Process.getElapsedCpuTime()
+                val wall = SystemClock.elapsedRealtime()
+                val dw = max(1L, wall - lastWall)
+                var cpuPct = ((cpu - lastCpu) * 100 / dw).toInt().coerceIn(0, 100)
+                val sys = cpuTimes()
+                if (sys != null && lastSys != null) {
+                    val dt = sys.first - lastSys.first
+                    val di = sys.second - lastSys.second
+                    if (dt > 0) cpuPct = ((dt - di) * 100 / dt).toInt().coerceIn(0, 100)
+                }
+                lastSys = sys
+                val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0)
+                val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0)
+                val pr = TrafficStats.getTotalRxPackets().coerceAtLeast(0)
+                val pt = TrafficStats.getTotalTxPackets().coerceAtLeast(0)
+                val rxRate = (rx - lastRx) * 1000 / dw
+                val txRate = (tx - lastTx) * 1000 / dw
+                val prRate = (pr - lastPR) * 1000 / dw
+                val ptRate = (pt - lastPT) * 1000 / dw
+                lastCpu = cpu; lastWall = wall; lastRx = rx; lastTx = tx; lastPR = pr; lastPT = pt
+                if (tick % 3 == 0) {
+                    try { val i = readNet(app); ip = i.ip; iface = i.iface; online = i.connected } catch (_: Exception) {}
+                    ping = try {
                         val t0 = System.nanoTime()
                         Socket().use { it.connect(InetSocketAddress("1.1.1.1", 53), 1200) }
                         ((System.nanoTime() - t0) / 1_000_000).toInt()
                     } catch (e: Exception) { -1 }
                 }
+                if (tick % 150 == 0 && (Holder.state?.settings?.wPublicIp?.value != false) && online) pub = fetchPublicIp()
+                val conns = if (tick % 5 == 0) countConns() else prev.conns
+                tick++
+                val mi = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(mi)
+                val ramPct = (100 - mi.availMem * 100 / max(1L, mi.totalMem)).toInt()
+                val sf = StatFs(Environment.getDataDirectory().path)
+                val bi = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val lvl = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+                val scale = bi?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                val status = bi?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                val temp = (bi?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+                val volt = bi?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+                val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val pm = app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                    listOf("NONE", "LIGHT", "MODERATE", "SEVERE", "CRITICAL", "EMERGENCY", "SHUTDOWN").getOrElse(pm.currentThermalStatus) { "-" }
+                } else "-"
+                val procs = java.io.File("/proc").list()?.count { n -> n.isNotEmpty() && n.all { it.isDigit() } } ?: 0
+                val s = Stats(
+                    cpuPct, ramPct, "${(mi.totalMem - mi.availMem) shr 20}/${mi.totalMem shr 20} MB",
+                    (100 - sf.availableBytes * 100 / max(1L, sf.totalBytes)).toInt(), "${sf.availableBytes shr 30} GB free",
+                    lvl * 100 / max(1, scale), temp,
+                    status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL,
+                    volt, thermal, rxRate, txRate,
+                    (prev.rxHist + rxRate.toFloat()).takeLast(40), (prev.txHist + txRate.toFloat()).takeLast(40),
+                    (prev.cpuHist + cpuPct.toFloat()).takeLast(40), (prev.ramHist + ramPct.toFloat()).takeLast(40),
+                    ping, rx - baseRx, tx - baseTx, online, ip, pub, iface, prRate, ptRate, procs, conns
+                )
+                prev = s
+                main.post { stats.value = s }
             }
-            tick++
-            val mi = ActivityManager.MemoryInfo()
-            am.getMemoryInfo(mi)
-            val ramPct = (100 - mi.availMem * 100 / max(1L, mi.totalMem)).toInt()
-            val ramText = "${(mi.totalMem - mi.availMem) shr 20}/${mi.totalMem shr 20} MB"
-            val sf = StatFs(Environment.getDataDirectory().path)
-            val stPct = (100 - sf.availableBytes * 100 / max(1L, sf.totalBytes)).toInt()
-            val bi = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val lvl = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
-            val scale = bi?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-            val status = bi?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-            val temp = (bi?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
-            val prev = st.value
-            st.value = Stats(
-                cpuPct, ramPct, ramText, stPct, "${sf.availableBytes shr 30} GB free",
-                lvl * 100 / max(1, scale), temp,
-                status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL,
-                rxRate, txRate,
-                (prev.rxHist + rxRate.toFloat()).takeLast(40), (prev.txHist + txRate.toFloat()).takeLast(40),
-                ping, rx - baseRx, tx - baseTx, online, ip
-            )
-        }
+        }.also { it.isDaemon = true }.start()
     }
-    return st
 }
+
+@Composable
+fun rememberStats(active: Boolean): State<Stats> = remember(active) { Telemetry.stats }
 
 fun fmtRate(b: Long): String = if (b > 1_000_000) "%.1fMB/s".format(b / 1_000_000f) else "${b / 1000}KB/s"
 fun fmtBytes(b: Long): String = when {
@@ -150,12 +199,23 @@ fun Kv(k: String, v: String) {
 }
 
 @Composable
-fun Gauge(label: String, value: String, progress: Float?) {
-    Column(Modifier.width(108.dp).clip(HudShape).border(1.dp, C.red.copy(alpha = .6f), HudShape).padding(8.dp)) {
+fun Gauge(label: String, value: String, progress: Float?, hist: List<Float>? = null) {
+    Column(Modifier.width(112.dp).clip(HudShape).border(1.dp, C.red.copy(alpha = .6f), HudShape).padding(8.dp)) {
         Text(label, color = C.muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
         Text(value, color = C.white, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, fontFamily = FontFamily.Monospace)
         Spacer(Modifier.height(4.dp))
-        if (progress != null) {
+        if (hist != null) {
+            Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+                val mx = max(1f, hist.maxOrNull() ?: 1f)
+                val p = Path()
+                hist.forEachIndexed { i, v ->
+                    val x = size.width * i / max(1, hist.size - 1)
+                    val y = size.height - (v / mx) * size.height
+                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                }
+                drawPath(p, C.red, style = Stroke(1.5f))
+            }
+        } else if (progress != null) {
             LinearProgressIndicator(
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(3.dp), color = C.red, trackColor = C.panel2
@@ -170,10 +230,13 @@ fun TelemetryStrip(st: Stats) {
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Gauge("APP CPU", "${st.cpu}%", st.cpu / 100f)
-        Gauge("MEMORY", st.ramText, st.ram / 100f)
+        Gauge("CPU LOAD", "${st.cpu}%", st.cpu / 100f, st.cpuHist)
+        Gauge("MEMORY", st.ramText, st.ram / 100f, st.ramHist)
         Gauge("STORAGE", st.storageText, st.storage / 100f)
-        Gauge("POWER", "${st.batt}%" + (if (st.charging) " CHG " else " ") + "%.0fC".format(st.temp), st.batt / 100f)
+        Gauge("ENERGY", "${st.batt}%" + (if (st.charging) " CHG" else " BAT"), st.batt / 100f)
+        Gauge("VOLT / TEMP", "%.2fV %.0fC".format(st.volt / 1000f, st.temp), null)
+        Gauge("THERMAL", st.thermal, null)
+        Gauge("PROCESSES", "${st.procs}", null)
     }
 }
 
@@ -181,8 +244,9 @@ fun TelemetryStrip(st: Stats) {
 fun ClockWidget() {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
-    val time = remember(now / 1000) { SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(now)) }
-    val date = remember(now / 60000) { SimpleDateFormat("EEE dd MMM yyyy", Locale.getDefault()).format(Date(now)).uppercase() }
+    val h24 = Holder.state?.settings?.clock24?.value != false
+    val time = remember(now / 1000, h24) { SimpleDateFormat(if (h24) "HH:mm:ss" else "hh:mm:ss a", Locale.getDefault()).format(Date(now)) }
+    val date = remember(now / 60000) { SimpleDateFormat("EEE dd MMM yyyy zzz", Locale.getDefault()).format(Date(now)).uppercase() }
     val up = SystemClock.elapsedRealtime() / 1000
     Column {
         PanelHeader("PANEL", "SYSTEM")
@@ -289,8 +353,14 @@ fun NetPanel(st: Stats) {
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Kv("STATE", if (st.online) "ONLINE" else "OFFLINE")
-            Kv("IPV4", st.ip)
+            Kv("IFACE", st.iface)
             Kv("PING", if (st.ping >= 0) "${st.ping}ms" else "--")
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Kv("LOCAL IP", st.ip)
+            Kv("PUBLIC IP", st.pubIp)
+            Kv("SOCKETS", if (st.conns >= 0) "${st.conns}" else "n/a")
         }
         Spacer(Modifier.height(8.dp))
         Canvas(Modifier.fillMaxWidth().height(60.dp)) {
@@ -317,6 +387,12 @@ fun NetPanel(st: Stats) {
             Kv("UP", fmtRate(st.tx))
             Kv("USED", fmtBytes(st.totalRx + st.totalTx))
         }
+        Spacer(Modifier.height(6.dp))
+        Text("PACKETS  rx ${st.pktRx}/s   tx ${st.pktTx}/s", color = C.muted, fontSize = 9.sp, letterSpacing = 1.sp)
+        LinearProgressIndicator(
+            progress = { ((st.pktRx + st.pktTx) / 2000f).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(3.dp), color = C.red, trackColor = C.panel2
+        )
     }
 }
 

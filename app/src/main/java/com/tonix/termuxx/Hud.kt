@@ -30,10 +30,11 @@ import kotlinx.coroutines.launch
 private fun titleOf(s: Screen) = when (s) {
     Screen.Terminal -> "Terminal"
     Screen.Projects -> "Projects"
-    Screen.Editor -> "Editor & Live Preview"
+    Screen.Editor -> "Web Development"
     Screen.Graph -> "Network Graph"
     Screen.Wifi -> "Wi-Fi & Interfaces"
     Screen.Ai -> "AI Assistant"
+    Screen.Tools -> "GitHub Tools"
     Screen.Settings -> "Settings"
     Screen.About -> "About"
 }
@@ -44,28 +45,18 @@ fun AppRoot(state: AppState) {
     var booted by remember { mutableStateOf(!state.settings.boot.value) }
     var unlocked by remember { mutableStateOf(state.settings.pin.value.isEmpty()) }
     var envReady by remember { mutableStateOf(Env.hasBootstrap(ctx) || state.settings.skipSetup.value) }
+    var envReady by remember { mutableStateOf(Env.hasBootstrap(ctx) || state.settings.skipSetup.value) }
     LaunchedEffect(state.settings.secureScreen.value) {
         val w = (ctx as? Activity)?.window
         if (state.settings.secureScreen.value) w?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
-    Box(
-        Modifier.fillMaxSize().background(C.bg)
-            .then(
-                if (state.settings.edex.value && state.settings.grid.value) Modifier.drawBehind {
-                    val step = 18.dp.toPx()
-                    val pts = ArrayList<Offset>()
-                    var y = step / 2
-                    while (y < size.height) {
-                        var x = step / 2
-                        while (x < size.width) { pts.add(Offset(x, y)); x += step }
-                        y += step
-                    }
-                    drawPoints(pts, PointMode.Points, Color(0x22FFFFFF), 2f, StrokeCap.Round)
-                } else Modifier
-            )
-            .systemBarsPadding().imePadding()
-    ) {
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+        BackgroundLayer(state.settings)
+        if (state.settings.edex.value && state.settings.grid.value) {
+            DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
+        }
+        Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         when {
             !booted -> BootScreen(state.settings) { booted = true }
             !unlocked -> LockScreen(state.settings) { unlocked = true }
@@ -73,7 +64,9 @@ fun AppRoot(state: AppState) {
                 envReady = true
                 if (state.sessions.isEmpty()) state.newTab()
             }
+            !envReady -> SetupScreen(state) { envReady = true; if (state.sessions.isEmpty()) state.newTab() }
             else -> Shell(state)
+        }
         }
     }
 }
@@ -85,6 +78,14 @@ fun Shell(state: AppState) {
     val screen = state.stack.last()
     BackHandler(enabled = drawer.isOpen || state.stack.size > 1) {
         if (drawer.isOpen) scope.launch { drawer.close() } else state.back()
+    }
+    val dl = state.dangerLine
+    if (dl != null) {
+        ConfirmDialog("Dangerous command", "Run this?\n\n$dl", onYes = {
+            state.dangerLine = null; state.dangerSession?.forceEnter()
+        }, onNo = {
+            state.dangerLine = null; state.dangerSession?.sendRaw("\u0015")
+        })
     }
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -100,6 +101,7 @@ fun Shell(state: AppState) {
                     Screen.Graph -> GraphScreen(state)
                     Screen.Wifi -> WifiScreen(state)
                     Screen.Ai -> AiScreen(state)
+                    Screen.Tools -> ToolsScreen(state)
                     Screen.Settings -> SettingsScreen(state)
                     Screen.About -> AboutScreen()
                 }
@@ -183,12 +185,13 @@ fun DrawerContent(state: AppState, close: () -> Unit) {
             ModeCard("Developer", "Code, web and scripts", Icons.Filled.Code, state.mode == Mode.DEV, C.purple,
                 onClick = { state.switchMode(Mode.DEV); state.goRoot(Screen.Terminal); close() }) {
                 DrawerItem(Icons.Filled.Folder, "Projects", cur == Screen.Projects) { state.goRoot(Screen.Projects); close() }
-                DrawerItem(Icons.Filled.Edit, "Editor & Live Preview", cur == Screen.Editor) { state.goRoot(Screen.Editor); close() }
+                DrawerItem(Icons.Filled.Edit, "Web Development", cur == Screen.Editor) { state.goRoot(Screen.Editor); close() }
             }
             ModeCard("Cyber Security", "Network and wireless lab", Icons.Filled.Security, state.mode == Mode.CYBER, C.red,
                 onClick = { state.switchMode(Mode.CYBER); state.goRoot(Screen.Terminal); close() }) {
                 DrawerItem(Icons.Filled.Wifi, "Wi-Fi, Interfaces, USB", cur == Screen.Wifi) { state.goRoot(Screen.Wifi); close() }
                 DrawerItem(Icons.Filled.Hub, "Network Graph", cur == Screen.Graph) { state.goRoot(Screen.Graph); close() }
+                DrawerItem(Icons.Filled.Download, "Add Your Tool Link", cur == Screen.Tools) { state.goRoot(Screen.Tools); close() }
             }
             DrawerItem(Icons.Filled.SmartToy, "AI Assistant", cur == Screen.Ai) { state.goRoot(Screen.Ai); close() }
             HorizontalDivider(color = C.redDim)

@@ -66,7 +66,26 @@ object Bootstrap {
 
     private fun post(f: () -> Unit) = android.os.Handler(android.os.Looper.getMainLooper()).post(f)
 
-    fun install(ctx: Context, done: (Boolean) -> Unit) {
+    private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+
+    private fun provision(ctx: Context): Boolean {
+        post { status = "Installing git, nmap, curl, openssh..."; progress = 0.95f }
+        return try {
+            val pb = ProcessBuilder(File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", "pkg update -y && pkg install -y git nmap curl openssh")
+            Env.apply(pb, ctx, mapOf("DEBIAN_FRONTEND" to "noninteractive"))
+            pb.redirectErrorStream(true)
+            val p = pb.start()
+            p.inputStream.bufferedReader().forEachLine { l ->
+                val t = ansi.replace(l, "").trim()
+                if (t.isNotEmpty()) post { status = t.takeLast(80) }
+            }
+            val code = p.waitFor()
+            if (code == 0) File(Env.prefix(ctx), ".txx_tools").writeText("ok")
+            code == 0
+        } catch (e: Exception) { post { error = "Tools: " + (e.message ?: "failed") }; false }
+    }
+
+    fun install(ctx: Context, withTools: Boolean = true, done: (Boolean) -> Unit) {
         if (busy) return
         busy = true; error = ""; progress = 0f; status = "Looking for the latest Termux packages..."
         Thread {
@@ -151,6 +170,7 @@ object Bootstrap {
                 File(root, "home").mkdirs()
                 zip.delete()
                 ok = true
+                if (withTools) provision(ctx)
             } catch (e: Exception) {
                 post { error = e.message ?: e.toString() }
             }

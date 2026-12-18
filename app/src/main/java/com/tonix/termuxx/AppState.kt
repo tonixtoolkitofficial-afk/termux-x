@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 
-enum class Screen { Terminal, Projects, Editor, Graph, Wifi, Ai, Settings, About }
+enum class Screen { Terminal, Projects, Editor, Graph, Wifi, Ai, Tools, Settings, About }
 enum class Mode { DEV, CYBER }
 
 object Holder {
@@ -32,11 +32,14 @@ class AppState(val ctx: Context) {
     var hosts by mutableStateOf<List<Host>>(emptyList())
     var aiPrompt by mutableStateOf("")
     var zen by mutableStateOf(false)
+    var dangerLine by mutableStateOf<String?>(null)
+    var dangerSession: TerminalSession? = null
     private var counter = 0
 
     init {
         C.accentName = settings.accent.value
         Env.repair(ctx)
+        Telemetry.start(ctx)
         Storage.links(home)
         startService()
         if (Env.hasBootstrap(ctx) || settings.skipSetup.value) newTab()
@@ -61,6 +64,12 @@ class AppState(val ctx: Context) {
         sessions.add(TerminalSession(counter, n, ctx))
         current = sessions.lastIndex
         Maintenance.run(this)
+    }
+
+    fun restartAll() {
+        sessions.toList().forEach { it.close() }
+        sessions.clear()
+        newTab()
     }
 
     fun duplicate(i: Int) { newTab(sessions[i].name + "-copy") }

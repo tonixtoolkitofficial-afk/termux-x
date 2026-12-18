@@ -112,6 +112,13 @@ fun SettingsScreen(state: AppState) {
             val log = remember(logTick) { File(ctx.filesDir, "logs/maintenance.log").takeIf { it.exists() }?.readText()?.takeLast(500) ?: "no log yet" }
             Spacer(Modifier.height(6.dp))
             Text(log, color = C.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Spacer(Modifier.height(10.dp))
+            SwitchRow("Keep sessions awake", "Foreground service with wake lock so shells and servers keep running", s.keepAwake.value) { s.keepAwake.set(it); SessionService.start(ctx) }
+            Text(if (Bootstrap.busy) Bootstrap.status else if (Env.hasBootstrap(ctx)) "Termux environment: installed" else "Termux environment: not installed", color = C.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            HudButton(if (Env.hasBootstrap(ctx)) "Repair / reinstall environment" else "Install Termux environment", icon = Icons.Filled.Download) {
+                Bootstrap.install(ctx, true) { ok -> if (ok) state.restartAll() else toast(ctx, "Install failed: " + Bootstrap.error) }
+            }
         }
         HudCard(Modifier.fillMaxWidth()) {
             Sect("AI (Gemini)")

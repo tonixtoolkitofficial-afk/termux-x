@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class Port(val num: Int, val proto: String, val state: String, val service: String)
-data class Host(val ip: String, val mac: String?, val vendor: String?, val name: String?, val ports: List<Port>)
+data class Host(val ip: String, val mac: String?, val vendor: String?, val name: String?, val ports: List<Port>, val latencyMs: Float? = null)
 
 object NmapParser {
     fun parse(text: String): List<Host> =
@@ -52,11 +52,13 @@ object NmapParser {
         var ip: String? = null; var mac: String? = null; var vendor: String? = null; var name: String? = null
         var ports = ArrayList<Port>()
         var pn = 0; var proto = "tcp"; var pstate = ""; var psvc = ""
+        var lat: Float? = null
         var ev = p.eventType
         while (ev != XmlPullParser.END_DOCUMENT) {
             if (ev == XmlPullParser.START_TAG) {
                 when (p.name) {
-                    "host" -> { inHost = true; ip = null; mac = null; vendor = null; name = null; ports = ArrayList() }
+                    "host" -> { inHost = true; ip = null; mac = null; vendor = null; name = null; ports = ArrayList(); lat = null }
+                    "times" -> if (inHost) lat = p.getAttributeValue(null, "srtt")?.toFloatOrNull()?.div(1000f)
                     "address" -> if (inHost) {
                         val t = p.getAttributeValue(null, "addrtype"); val a = p.getAttributeValue(null, "addr")
                         if (t == "mac") { mac = a; vendor = p.getAttributeValue(null, "vendor") }
@@ -72,7 +74,7 @@ object NmapParser {
             } else if (ev == XmlPullParser.END_TAG) {
                 when (p.name) {
                     "port" -> if (pstate == "open") ports.add(Port(pn, proto, pstate, psvc))
-                    "host" -> { val cur = ip; if (cur != null) hosts.add(Host(cur, mac, vendor, name, ports.toList())); inHost = false }
+                    "host" -> { val cur = ip; if (cur != null) hosts.add(Host(cur, mac, vendor, name, ports.toList(), lat)); inHost = false }
                 }
             }
             ev = p.next()
@@ -84,10 +86,11 @@ object NmapParser {
         val hosts = ArrayList<Host>()
         var ip: String? = null; var name: String? = null; var mac: String? = null; var vendor: String? = null
         var ports = ArrayList<Port>()
+        var lat: Float? = null
         fun flush() {
             val cur = ip ?: return
-            hosts.add(Host(cur, mac, vendor, name, ports.toList()))
-            ip = null; name = null; mac = null; vendor = null; ports = ArrayList()
+            hosts.add(Host(cur, mac, vendor, name, ports.toList(), lat))
+            ip = null; name = null; mac = null; vendor = null; ports = ArrayList(); lat = null
         }
         val rep = Regex("^Nmap scan report for (?:(\\S+) \\()?([0-9a-fA-F:.]+)\\)?$")
         val portRe = Regex("^(\\d+)/(tcp|udp)\\s+(\\S+)\\s+(\\S+)(?:\\s+(.*))?$")
@@ -96,6 +99,8 @@ object NmapParser {
             val l = raw.trim()
             val m1 = rep.find(l)
             if (m1 != null) { flush(); name = m1.groupValues[1].ifEmpty { null }; ip = m1.groupValues[2]; continue }
+            val ml = Regex("^Host is up \\(([0-9.]+)s latency\\)").find(l)
+            if (ml != null && ip != null) { lat = ml.groupValues[1].toFloatOrNull()?.times(1000f); continue }
             val m2 = portRe.find(l)
             if (m2 != null && ip != null) {
                 if (m2.groupValues[3].startsWith("open")) {
@@ -110,39 +115,6 @@ object NmapParser {
         return hosts
     }
 }
-
-const val SAMPLE_SCAN = """Nmap scan report for router.lan (192.168.1.1)
-Host is up (0.0021s latency).
-PORT    STATE SERVICE
-53/tcp  open  domain
-80/tcp  open  http
-443/tcp open  https
-MAC Address: AA:BB:CC:11:22:33 (TP-Link)
-
-Nmap scan report for laptop.lan (192.168.1.23)
-PORT   STATE SERVICE
-22/tcp open  ssh
-MAC Address: AA:BB:CC:44:55:66 (Intel)
-
-Nmap scan report for nas.lan (192.168.1.40)
-PORT    STATE SERVICE
-80/tcp  open  http
-445/tcp open  microsoft-ds
-2049/tcp open nfs
-MAC Address: AA:BB:CC:77:88:99 (Synology)
-
-Nmap scan report for 192.168.1.55
-PORT    STATE SERVICE
-23/tcp  open  telnet
-554/tcp open  rtsp
-MAC Address: AA:BB:CC:10:20:30 (Hikvision)
-
-Nmap scan report for 192.168.1.61
-MAC Address: AA:BB:CC:AA:BB:CC (Samsung)
-
-Nmap scan report for 192.168.1.77
-MAC Address: AA:BB:CC:DD:EE:FF (Apple)
-"""
 
 private class GNode(val host: Host?, val label: String, val pos: Offset, val kind: Int)
 
@@ -175,6 +147,8 @@ fun GraphScreen(state: AppState) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var selected by remember { mutableStateOf<Host?>(null) }
+    var confirmScan by remember { mutableStateOf(false) }
+    var scanning by remember { mutableIntStateOf(-1) }
     val gw = remember { readNet(ctx).gw }
     val nodes = remember(state.hosts) { layoutGraph(state.hosts, gw) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -191,9 +165,28 @@ fun GraphScreen(state: AppState) {
         if (h.isEmpty()) toast(ctx, "No hosts found in $src") else { state.hosts = h; selected = null; scale = 1f; offset = Offset.Zero }
     }
 
+    if (confirmScan) {
+        val base = subnetOf(readNet(ctx).ip).substringBeforeLast('.')
+        ConfirmDialog("Scan $base.0/24?", "Only scan networks you own or have permission to test. This sends TCP connection attempts to every address.", onYes = {
+            confirmScan = false
+            scanning = 0
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            Thread {
+                val hs = NetScan.scan(base) { n -> if (n % 8 == 0) main.post { scanning = n } }
+                main.post {
+                    scanning = -1
+                    if (hs.isEmpty()) toast(ctx, "No hosts answered. Check that you are on Wi-Fi.") else { state.hosts = hs; selected = null; scale = 1f; offset = Offset.Zero }
+                }
+            }.start()
+        }, onNo = { confirmScan = false })
+    }
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (scanning >= 0) {
+            LinearProgressIndicator(progress = { scanning / 254f }, modifier = Modifier.fillMaxWidth().height(3.dp), color = C.red, trackColor = C.panel2)
+            Text("Scanning... $scanning / 254", color = C.muted, fontSize = 11.sp)
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HudButton("Sample", filled = true) { load(SAMPLE_SCAN, "sample") }
+            HudButton("Scan network", filled = true) { confirmScan = true }
             HudButton("From terminal") { load(state.sessions.getOrNull(state.current)?.text() ?: "", "terminal output") }
             HudButton("Clipboard") { load(clip.getText()?.text ?: "", "clipboard") }
             HudButton("File") { picker.launch(arrayOf("*/*")) }
@@ -250,7 +243,7 @@ fun GraphScreen(state: AppState) {
             HudCard(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(sel.ip + (sel.name?.let { "  ($it)" } ?: ""), color = C.white, fontWeight = FontWeight.Bold)
-                    Text("MAC ${sel.mac ?: "-"}  ${sel.vendor ?: ""}", color = C.muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Text("MAC ${sel.mac ?: "-"}  ${sel.vendor ?: ""}  latency ${sel.latencyMs?.let { "%.1f ms".format(it) } ?: "-"}", color = C.muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     Spacer(Modifier.height(6.dp))
                     if (sel.ports.isEmpty()) Text("no open ports found", color = C.muted, fontSize = 12.sp)
                     sel.ports.forEach {

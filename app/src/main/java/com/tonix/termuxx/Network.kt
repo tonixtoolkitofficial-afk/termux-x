@@ -2,7 +2,9 @@ package com.tonix.termuxx
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
@@ -94,6 +96,12 @@ fun WifiScreen(state: AppState) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(3000); tick++ } }
+    DisposableEffect(Unit) {
+        val r = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { tick++ } }
+        val f = IntentFilter().apply { addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
+        ctx.registerReceiver(r, f)
+        onDispose { try { ctx.unregisterReceiver(r) } catch (_: Exception) {} }
+    }
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
     }

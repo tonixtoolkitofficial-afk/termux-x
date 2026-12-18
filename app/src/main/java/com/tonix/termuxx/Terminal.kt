@@ -15,6 +15,8 @@ import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /** One terminal tab: a real PTY running a login shell, rendered through [Emulator]. */
+private val DANGER = Regex("(?i)(rm\\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|--recursive)\\s+(/|~|\\\$HOME|\\*)|mkfs|dd\\s+if=|:\\(\\)\\s*\\{|chmod\\s+-R\\s+7?77\\s+/|>\\s*/dev/(sd|mmc|block)|\\b(shutdown|reboot)\\b)")
+
 class TerminalSession(val id: Int, name: String, private val ctx: Context) {
     var name by mutableStateOf(name)
     var cwd by mutableStateOf("~")
@@ -38,6 +40,7 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
     private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]|\u001B\\][^\u0007]*\u0007")
 
     init {
+        logging = Holder.state?.settings?.logSessions?.value == true
         emu.onOsc = { s -> if (s == "777;txx;storage") Holder.requestStorage?.invoke() }
         start()
     }
@@ -128,6 +131,15 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
 
     fun enter() {
         if (!running) { restart(); return }
+        val st = Holder.state
+        if (st != null && st.settings.confirmDanger.value) {
+            val line = emu.cursorLineText()
+            if (DANGER.containsMatchIn(line)) { st.dangerSession = this; st.dangerLine = line.trim(); return }
+        }
+        forceEnter()
+    }
+
+    fun forceEnter() {
         scrollOffset = 0
         write("\r".toByteArray())
     }
