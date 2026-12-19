@@ -5,6 +5,8 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -68,16 +70,20 @@ fun currentHtml(state: AppState, dir: File): String {
     return if (idx.exists()) idx.readText() else "<p style='font-family:sans-serif'>Open an .html file to preview it.</p>"
 }
 
-object LocalServer {
+const val HOT_SCRIPT = "<script>(function(){var v=null;function c(){fetch('/__txx_ver',{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){if(v===null){v=t;}else if(v!==t){location.reload();}}).catch(function(){});}setInterval(c,700);c();})();</script>"
+
+class StaticServer(private val hot: Boolean) {
     private var ss: ServerSocket? = null
     var url by mutableStateOf("")
+    var root: File? = null
 
-    fun start(root: File, lan: Boolean, ip: String): String? {
+    fun start(root: File, lan: Boolean, ip: String, port: Int = 8080): String? {
         stop()
         return try {
-            val sock = ServerSocket(8080, 20, if (lan) null else InetAddress.getByName("127.0.0.1"))
+            val sock = ServerSocket(port, 20, if (lan) null else InetAddress.getByName("127.0.0.1"))
             ss = sock
-            url = "http://" + (if (lan) ip else "127.0.0.1") + ":8080"
+            this.root = root
+            url = "http://" + (if (lan) ip else "127.0.0.1") + ":" + sock.localPort
             Thread {
                 while (!sock.isClosed) {
                     try { val c = sock.accept(); Thread { handle(c, root) }.start() } catch (_: Exception) { break }
@@ -87,7 +93,14 @@ object LocalServer {
         } catch (e: Exception) { e.message ?: "Could not start server" }
     }
 
-    fun stop() { try { ss?.close() } catch (_: Exception) {}; ss = null; url = "" }
+    fun stop() { try { ss?.close() } catch (_: Exception) {}; ss = null; url = ""; root = null }
+
+    private fun version(root: File): Long {
+        var latest = 0L
+        var n = 0
+        root.walkTopDown().maxDepth(5).forEach { if (it.isFile && !it.name.startsWith(".")) { n++; if (it.lastModified() > latest) latest = it.lastModified() } }
+        return latest * 31 + n
+    }
 
     private fun mime(n: String) = when (n.substringAfterLast('.', "").lowercase()) {
         "html", "htm" -> "text/html; charset=utf-8"
@@ -111,12 +124,24 @@ object LocalServer {
                 var f = File(root, path.trimStart('/'))
                 if (f.isDirectory) f = File(f, "index.html")
                 val out = c.getOutputStream()
+                if (path == "/__txx_ver") {
+                    val vb = version(root).toString().toByteArray()
+                    out.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nContent-Length: ${vb.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.write(vb); out.flush()
+                    return
+                }
                 val ok = f.isFile && !f.name.startsWith(".") &&
                     f.canonicalPath.startsWith(root.canonicalPath + File.separator)
                 if (!ok) {
                     val body = "404 Not Found".toByteArray()
                     out.write("HTTP/1.1 404 Not Found\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                     out.write(body)
+                } else if (hot && (f.extension.lowercase() == "html" || f.extension.lowercase() == "htm")) {
+                    var html = f.readText()
+                    html = if (html.contains("</body>", true)) html.replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE), Regex.escapeReplacement(HOT_SCRIPT + "</body>")) else html + HOT_SCRIPT
+                    val hb = html.toByteArray()
+                    out.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: ${hb.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.write(hb)
                 } else {
                     out.write("HTTP/1.1 200 OK\r\nContent-Type: ${mime(f.name)}\r\nContent-Length: ${f.length()}\r\nConnection: close\r\n\r\n".toByteArray())
                     f.inputStream().use { it.copyTo(out) }
@@ -126,6 +151,9 @@ object LocalServer {
         }
     }
 }
+
+val LocalServer = StaticServer(false)
+val PreviewServer = StaticServer(true)
 
 class Highlighter(private val ext: String, private val base: Color, private val p: Palette) : VisualTransformation {
     companion object {
@@ -157,8 +185,21 @@ class Highlighter(private val ext: String, private val base: Color, private val 
     }
 }
 
+fun previewRel(state: AppState, dir: File): String {
+    val p = state.editorPath
+    if (p != null && extOf(p) in listOf("html", "htm")) return p
+    return if (File(dir, "index.html").exists()) "index.html" else ""
+}
+
 @Composable
-fun PreviewPane(dir: File, html: String) {
+fun PreviewPane(dir: File, rel: String, fallbackHtml: String) {
+    var base by remember(dir.absolutePath) { mutableStateOf("") }
+    LaunchedEffect(dir.absolutePath) {
+        if (PreviewServer.root?.absolutePath != dir.absolutePath || PreviewServer.url.isEmpty()) {
+            val err = withContext(Dispatchers.IO) { PreviewServer.start(dir, false, "", 0) }
+            base = if (err == null) PreviewServer.url else ""
+        } else base = PreviewServer.url
+    }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { c ->
@@ -171,9 +212,12 @@ fun PreviewPane(dir: File, html: String) {
             }
         },
         update = { w ->
-            if (w.tag != html) {
-                w.tag = html
-                w.loadDataWithBaseURL("file://" + dir.absolutePath + "/", html, "text/html", "utf-8", null)
+            if (base.isNotEmpty() && rel.isNotEmpty()) {
+                val target = "$base/$rel"
+                if (w.tag != target) { w.tag = target; w.loadUrl(target) }
+            } else if (rel.isEmpty() && w.tag != fallbackHtml) {
+                w.tag = fallbackHtml
+                w.loadDataWithBaseURL("file://" + dir.absolutePath + "/", fallbackHtml, "text/html", "utf-8", null)
             }
         }
     )
@@ -202,6 +246,11 @@ fun EditorScreen(state: AppState) {
     val proj = state.activeProject
     val dir = proj?.let { File(state.projectsDir, it) }
     if (dir == null || !dir.isDirectory) {
+        LaunchedEffect(Unit) {
+            val existing = state.projectsDir.listFiles()?.filter { it.isDirectory }?.minByOrNull { it.name.lowercase() }
+            val name = existing?.name ?: if (createProject(state.projectsDir, "my-site", "web") == null) "my-site" else null
+            if (name != null) { state.activeProject = name; state.editorPath = null; state.editorText = ""; state.dirty = false }
+        }
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("No project open", color = C.white, fontSize = 18.sp)
             Spacer(Modifier.height(12.dp))
@@ -322,9 +371,9 @@ fun EditorBody(state: AppState, dir: File) {
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxHeight()) { EditorField(state, tfv, onChange) }
-                        Box(Modifier.weight(1f).fillMaxHeight()) { PreviewPane(dir, previewHtml) }
+                        Box(Modifier.weight(1f).fillMaxHeight()) { PreviewPane(dir, previewRel(state, dir), previewHtml) }
                     }
-                } else if (preview) PreviewPane(dir, previewHtml) else EditorField(state, tfv, onChange)
+                } else if (preview) PreviewPane(dir, previewRel(state, dir), previewHtml) else EditorField(state, tfv, onChange)
             }
         }
     }
