@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.ui.geometry.Offset
