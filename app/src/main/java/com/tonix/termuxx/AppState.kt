@@ -32,12 +32,14 @@ class AppState(val ctx: Context) {
     var hosts by mutableStateOf<List<Host>>(emptyList())
     var aiPrompt by mutableStateOf("")
     var zen by mutableStateOf(false)
+    var bootPreview by mutableStateOf(false)
     var dangerLine by mutableStateOf<String?>(null)
     var dangerSession: TerminalSession? = null
     private var counter = 0
 
     init {
         C.accentName = settings.accent.value
+        Sfx.init(ctx, settings)
         Env.repair(ctx)
         Telemetry.start(ctx)
         Storage.links(home)

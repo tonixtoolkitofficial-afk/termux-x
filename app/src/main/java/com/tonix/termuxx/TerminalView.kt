@@ -303,8 +303,8 @@ fun InputSink(session: TerminalSession, focus: FocusRequester) {
     val onKey: (KeyEvent) -> Boolean = { ev ->
         if (ev.type == KeyEventType.KeyDown) {
             when (ev.key) {
-                Key.Enter, Key.NumPadEnter -> { session.enter(); true }
-                Key.Backspace -> { session.backspace(); true }
+                Key.Enter, Key.NumPadEnter -> { Sfx.key("enter"); session.enter(); true }
+                Key.Backspace -> { Sfx.key("back"); session.backspace(); true }
                 Key.Tab -> { session.sendRaw("\t"); true }
                 Key.Escape -> { session.sendRaw("\u001b"); true }
                 Key.DirectionUp -> { session.arrow('A'); true }
@@ -327,10 +327,10 @@ fun InputSink(session: TerminalSession, focus: FocusRequester) {
         value = tfv,
         onValueChange = { n ->
             val t = n.text
-            if (t.isEmpty()) session.backspace()
+            if (t.isEmpty()) { Sfx.key("back"); session.backspace() }
             else if (t != sent) {
                 val added = if (t.startsWith(sent)) t.substring(1) else t
-                if (added.isNotEmpty()) session.typed(added)
+                if (added.isNotEmpty()) { Sfx.key(if (added == " ") "space" else "key"); session.typed(added) }
             }
             tfv = TextFieldValue(sent, TextRange(1))
         },
@@ -340,7 +340,7 @@ fun InputSink(session: TerminalSession, focus: FocusRequester) {
             capitalization = KeyboardCapitalization.None, autoCorrect = false,
             keyboardType = KeyboardType.Password, imeAction = ImeAction.Send
         ),
-        keyboardActions = KeyboardActions(onSend = { session.enter() })
+        keyboardActions = KeyboardActions(onSend = { Sfx.key("enter"); session.enter() })
     )
 }
 
@@ -350,7 +350,7 @@ fun KeyBtn(label: String, active: Boolean = false, onClick: () -> Unit) {
         Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 40.dp).clip(KeyShape)
             .background(if (active) C.red else Color.Transparent)
             .border(1.dp, C.red.copy(alpha = .8f), KeyShape)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+            .clickable { Sfx.key(if (label == "ENTER") "enter" else if (label == " ") "space" else "key"); onClick() }.padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) { Text(label, color = if (active) Color.Black else C.white, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
 }

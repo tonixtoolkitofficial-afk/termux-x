@@ -113,7 +113,7 @@ fun HudButton(
             .clip(KeyShape)
             .background(if (filled) accent else Color.Transparent)
             .border(1.dp, accent.copy(alpha = if (filled) 1f else .6f), KeyShape)
-            .clickable(onClick = onClick)
+            .clickable { Sfx.click(); onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -142,7 +142,7 @@ fun SwitchRow(title: String, desc: String, checked: Boolean, onChange: (Boolean)
             Text(desc, color = C.muted, fontSize = 12.sp)
         }
         Switch(
-            checked = checked, onCheckedChange = onChange,
+            checked = checked, onCheckedChange = { Sfx.toggle(it); onChange(it) },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.Black, checkedTrackColor = C.red, checkedBorderColor = C.red,
                 uncheckedThumbColor = C.muted, uncheckedTrackColor = C.bg, uncheckedBorderColor = C.muted

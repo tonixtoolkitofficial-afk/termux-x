@@ -16,6 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
@@ -55,13 +60,34 @@ fun AppRoot(state: AppState) {
         if (state.settings.edex.value && state.settings.grid.value) {
             DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
         }
-        Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+        Box(
+            Modifier.fillMaxSize().systemBarsPadding().imePadding()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var travel = 0f
+                        var go = true
+                        while (go) {
+                            val ev = awaitPointerEvent(PointerEventPass.Final)
+                            val ch = ev.changes.firstOrNull()
+                            if (ch == null) { go = false } else {
+                                travel += (ch.position - ch.previousPosition).getDistance()
+                                if (ch.changedToUp()) {
+                                    go = false
+                                    if (ch.isConsumed && travel < viewConfiguration.touchSlop * 2) Sfx.click()
+                                } else if (!ch.pressed) go = false
+                            }
+                        }
+                    }
+                }
+        ) {
         when {
             !booted -> BootScreen(state.settings) { booted = true }
             !unlocked -> LockScreen(state.settings) { unlocked = true }
             !envReady -> SetupScreen(state) { envReady = true; if (state.sessions.isEmpty()) state.newTab() }
             else -> Shell(state)
         }
+        if (state.bootPreview) BootScreen(state.settings) { state.bootPreview = false }
         }
     }
 }
@@ -133,7 +159,7 @@ fun TopBar(state: AppState, screen: Screen, openMenu: () -> Unit) {
 @Composable
 fun DrawerItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     NavigationDrawerItem(
-        label = { Text(label) }, selected = selected, onClick = onClick,
+        label = { Text(label) }, selected = selected, onClick = { Sfx.click(); onClick() },
         icon = { Icon(icon, null) },
         colors = NavigationDrawerItemDefaults.colors(
             selectedContainerColor = C.redDim.copy(alpha = .45f), unselectedContainerColor = Color.Transparent,

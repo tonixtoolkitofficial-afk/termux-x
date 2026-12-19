@@ -96,9 +96,55 @@ fun SettingsScreen(state: AppState) {
             SwitchRow("Dot-grid background", "Subtle eDEX style grid", s.grid.value) { s.grid.set(it) }
         }
         HudCard(Modifier.fillMaxWidth()) {
-            Sect("Startup")
-            SwitchRow("Boot animation", "Sci-fi startup sequence", s.boot.value) { s.boot.set(it) }
-            ChoiceRow(listOf("1" to "Slow", "2" to "Normal", "3" to "Fast"), s.bootSpeed.value.toString()) { s.bootSpeed.set(it.toInt()) }
+            Sect("Startup / boot animation")
+            SwitchRow("Boot animation", "Sci-fi startup sequence (tap the screen to skip)", s.boot.value) { s.boot.set(it) }
+            Text("Speed preset", color = C.white)
+            Spacer(Modifier.height(6.dp))
+            val presetDur = mapOf("1" to 20, "2" to 10, "3" to 5)
+            ChoiceRow(
+                listOf("1" to "Slow", "2" to "Normal", "3" to "Fast"),
+                presetDur.entries.firstOrNull { it.value == s.bootDuration.value }?.key ?: ""
+            ) { s.bootSpeed.set(it.toInt()); s.bootDuration.set(presetDur[it] ?: 10) }
+            Spacer(Modifier.height(10.dp))
+            Text("Duration: ${s.bootDuration.value} s", color = C.white)
+            Slider(
+                value = s.bootDuration.value.toFloat(), onValueChange = { s.bootDuration.set(it.toInt().coerceIn(5, 120)) },
+                valueRange = 5f..120f, colors = SliderDefaults.colors(thumbColor = C.red, activeTrackColor = C.red)
+            )
+            Text("5 s to 120 s. The log always finishes whole cycles, never cuts off half way.", color = C.muted, fontSize = 11.sp)
+            SwitchRow("Continuous / loop mode", "Keep the log cycles running for the whole duration (off = 2 to 3 cycles)", s.bootLoop.value) { s.bootLoop.set(it) }
+            Spacer(Modifier.height(6.dp))
+            Text("Animation color", color = C.white)
+            Spacer(Modifier.height(6.dp))
+            ChoiceRow(
+                listOf("linked" to "Linked to accent", "white" to "White", "red" to "Red", "cyan" to "Cyan", "green" to "Green", "purple" to "Purple", "amber" to "Amber"),
+                s.bootColor.value
+            ) { s.bootColor.set(it) }
+            Spacer(Modifier.height(10.dp))
+            HudButton("Preview animation", filled = true, icon = Icons.Filled.PlayArrow) { state.bootPreview = true }
+        }
+        HudCard(Modifier.fillMaxWidth()) {
+            Sect("Sound effects")
+            SwitchRow("Starting animation sound effect", "Cinematic boot soundtrack. Turning this off silences only the startup animation.", s.sfxBoot.value) { s.sfxBoot.set(it) }
+            SwitchRow("Terminal sound effects (master)", "Keystrokes and every button / switch click. Off = all of these are silent.", s.sfx.value) { s.sfx.set(it) }
+            Text("Volume: ${s.sfxVol.value}%", color = C.white)
+            Slider(
+                value = s.sfxVol.value.toFloat(), onValueChange = { s.sfxVol.set(it.toInt()) },
+                valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = C.red, activeTrackColor = C.red)
+            )
+            Text("Sound style", color = C.white)
+            Spacer(Modifier.height(6.dp))
+            ChoiceRow(
+                listOf("cinematic" to "Cinematic", "mech" to "Mechanical", "scifi" to "Sci-fi", "minimal" to "Soft", "retro" to "Retro"),
+                s.sfxStyle.value
+            ) { s.sfxStyle.set(it); Sfx.rebuild(ctx) }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HudButton("Test key") { Sfx.preview("key") }
+                HudButton("Test enter") { Sfx.preview("enter") }
+                HudButton("Test click") { Sfx.preview("click") }
+                HudButton("Test switch") { Sfx.preview("toggle_on") }
+            }
         }
         HudCard(Modifier.fillMaxWidth()) {
             Sect("Automation")
