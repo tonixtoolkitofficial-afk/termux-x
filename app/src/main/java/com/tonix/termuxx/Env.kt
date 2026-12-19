@@ -125,23 +125,4 @@ object Env {
         env.putAll(extra)
         pb.directory(home(ctx))
     }
-
-    /** Verifies the environment on launch: directories, exec bits, core tools. Returns true when healthy. */
-    fun repair(ctx: Context): Boolean {
-        val p = prefix(ctx)
-        try { File(p, "tmp").mkdirs(); home(ctx).mkdirs() } catch (_: Exception) {}
-        if (!File(p, ".txx_ok").exists()) return false
-        try {
-            for (d in listOf("bin", "libexec", "lib/apt/methods")) {
-                File(p, d).walkTopDown().filter { it.isFile && !it.canExecute() }.forEach {
-                    try { Os.chmod(it.absolutePath, 448) } catch (_: Exception) {}
-                }
-            }
-            val helper = File(p, "lib/apt/apt-helper")
-            if (helper.exists() && !helper.canExecute()) Os.chmod(helper.absolutePath, 448)
-        } catch (_: Exception) {}
-        val ok = File(p, "bin/pkg").exists() && File(p, "bin/apt").exists() && File(p, "bin/bash").exists()
-        if (!ok) File(p, ".txx_ok").delete()
-        return ok
-    }
 }

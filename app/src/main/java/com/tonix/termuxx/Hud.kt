@@ -45,7 +45,6 @@ fun AppRoot(state: AppState) {
     var booted by remember { mutableStateOf(!state.settings.boot.value) }
     var unlocked by remember { mutableStateOf(state.settings.pin.value.isEmpty()) }
     var envReady by remember { mutableStateOf(Env.hasBootstrap(ctx) || state.settings.skipSetup.value) }
-    var envReady by remember { mutableStateOf(Env.hasBootstrap(ctx) || state.settings.skipSetup.value) }
     LaunchedEffect(state.settings.secureScreen.value) {
         val w = (ctx as? Activity)?.window
         if (state.settings.secureScreen.value) w?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -60,10 +59,6 @@ fun AppRoot(state: AppState) {
         when {
             !booted -> BootScreen(state.settings) { booted = true }
             !unlocked -> LockScreen(state.settings) { unlocked = true }
-            !envReady -> SetupScreen {
-                envReady = true
-                if (state.sessions.isEmpty()) state.newTab()
-            }
             !envReady -> SetupScreen(state) { envReady = true; if (state.sessions.isEmpty()) state.newTab() }
             else -> Shell(state)
         }

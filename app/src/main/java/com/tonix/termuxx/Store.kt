@@ -67,7 +67,6 @@ class AppSettings(ctx: Context) {
     val modelsCache = StrPref(sp, "models_cache", "gemini-2.5-flash,gemini-2.5-pro,gemini-2.0-flash")
     val keepAwake = BoolPref(sp, "keep_awake", true)
     val skipSetup = BoolPref(sp, "skip_setup", false)
-    val keepAwake = BoolPref(sp, "keep_awake", true)
     val maskSecrets = BoolPref(sp, "mask_secrets", false)
     val haptic = BoolPref(sp, "haptic", true)
     val swipeTabs = BoolPref(sp, "swipe_tabs", true)

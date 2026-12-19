@@ -66,12 +66,6 @@ class AppState(val ctx: Context) {
         Maintenance.run(this)
     }
 
-    fun restartAll() {
-        sessions.toList().forEach { it.close() }
-        sessions.clear()
-        newTab()
-    }
-
     fun duplicate(i: Int) { newTab(sessions[i].name + "-copy") }
 
     fun closeTab(i: Int) {
