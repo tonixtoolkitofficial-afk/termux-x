@@ -107,7 +107,7 @@ fun BootScreen(s: AppSettings, onDone: () -> Unit) {
     var done by remember { mutableStateOf(false) }
     var tSec by remember { mutableFloatStateOf(0f) }
     fun finish() { if (!done) { done = true; onDone() } }
-    fun skip() { Sfx.stopBoot(); Sfx.edexReveal(); finish() }
+    fun skip() { Sfx.stopBoot(); if (!s.staggerLoad.value) Sfx.edexReveal(); finish() }
     LaunchedEffect(plan) {
         if (s.sfxBoot.value && s.sfxStyle.value != "edex") Sfx.playBoot(plan, s.sfxVol.value / 100f)
         val t0 = withFrameNanos { it }
@@ -116,7 +116,7 @@ fun BootScreen(s: AppSettings, onDone: () -> Unit) {
             tSec = (now - t0) / 1_000_000_000f
             if (tSec >= plan.total) break
         }
-        Sfx.edexReveal()
+        if (!s.staggerLoad.value) Sfx.edexReveal()
         finish()
     }
     val phase by remember { derivedStateOf { if (tSec < plan.logEnd) 0 else if (tSec < plan.brandEnd) 1 else 2 } }

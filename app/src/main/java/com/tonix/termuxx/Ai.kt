@@ -6,6 +6,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import android.content.Context
+import java.io.File
+import java.security.MessageDigest
+import androidx.compose.animation.core.*
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.*
@@ -57,15 +61,15 @@ object Gemini {
         else -> "HTTP $code: ${txt.take(200)}"
     }
 
-    /** Streams the reply token by token (fast first response). Returns null on success, else an error text. */
-    fun stream(key: String, model: String, history: List<Pair<Boolean, String>>, onChunk: (String) -> Unit, fast: Boolean = true): String? {
-        if (key.isBlank()) return "No API key yet. Add your Gemini key in Settings > AI."
+    private class Attempt(val error: String?, val retryable: Boolean)
+
+    private fun streamOnce(key: String, model: String, history: List<Pair<Boolean, String>>, fast: Boolean, onChunk: (String) -> Unit): Attempt {
         try {
             val url = URL("https://generativelanguage.googleapis.com/v1beta/models/${model.trim()}:streamGenerateContent?alt=sse")
             val c = url.openConnection() as HttpURLConnection
             c.requestMethod = "POST"
-            c.connectTimeout = 10000
-            c.readTimeout = 60000
+            c.connectTimeout = 8000
+            c.readTimeout = 30000
             c.useCaches = false
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("x-goog-api-key", key)
@@ -85,8 +89,8 @@ object Gemini {
             val code = c.responseCode
             if (code !in 200..299) {
                 val txt = c.errorStream?.bufferedReader()?.readText() ?: ""
-                if (code == 400 && fast && txt.contains("think", true)) return stream(key, model, history, onChunk, false)
-                return errorFor(code, txt, model)
+                if (code == 400 && fast && txt.contains("think", true)) return streamOnce(key, model, history, false, onChunk)
+                return Attempt(errorFor(code, txt, model), code == 429 || code >= 500)
             }
             var got = false
             c.inputStream.bufferedReader().use { r ->
@@ -105,10 +109,49 @@ object Gemini {
                     } catch (_: Exception) {}
                 }
             }
-            return if (got) null else "The model returned no text (the answer may have been blocked)."
+            return if (got) Attempt(null, false) else Attempt("The model returned no text (the answer may have been blocked).", false)
+        } catch (e: java.io.IOException) {
+            return Attempt("Network error: ${e.message}", true)
         } catch (e: Exception) {
-            return "Network error: ${e.message}"
+            return Attempt("Error: ${e.message}", false)
         }
+    }
+
+    /**
+     * Streams the reply chunk by chunk. Retries timeouts / 429 / 5xx up to twice (only while no text
+     * has arrived yet). Returns null on success, otherwise an error text.
+     */
+    fun stream(
+        key: String, model: String, history: List<Pair<Boolean, String>>, fast: Boolean = true,
+        onRetry: (Int) -> Unit = {}, onChunk: (String) -> Unit
+    ): String? {
+        if (key.isBlank()) return "No API key yet. Add your Gemini key in Settings > AI."
+        var attempt = 0
+        while (true) {
+            var got = false
+            val r = streamOnce(key, model, history, fast) { got = true; onChunk(it) }
+            if (r.error == null) return null
+            if (got || !r.retryable || attempt >= 2) return r.error
+            attempt++
+            onRetry(attempt)
+            try { Thread.sleep(if (attempt == 1) 400L else 1200L) } catch (_: InterruptedException) {}
+        }
+    }
+
+    private var warmAt = 0L
+
+    /** Primes DNS + TLS so the first real request starts streaming sooner. */
+    fun warmup(key: String) {
+        if (key.isBlank() || System.currentTimeMillis() - warmAt < 5 * 60_000L) return
+        warmAt = System.currentTimeMillis()
+        try {
+            val c = URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").openConnection() as HttpURLConnection
+            c.connectTimeout = 6000
+            c.readTimeout = 6000
+            c.setRequestProperty("x-goog-api-key", key)
+            val code = c.responseCode
+            (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes() }
+        } catch (_: Exception) {}
     }
 
     fun ask(key: String, model: String, prompt: String): Pair<Boolean, String> {
@@ -144,9 +187,70 @@ object Gemini {
     }
 }
 
-class Msg(val mine: Boolean, text: String, error: Boolean = false) {
+object AiCache {
+    private val map = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 40
+    }
+    private var file: File? = null
+
+    @Synchronized fun init(ctx: Context) {
+        file = File(ctx.filesDir, "ai_cache.json")
+        try {
+            val j = JSONObject(file!!.readText())
+            for (k in j.keys()) map[k] = j.getString(k)
+        } catch (_: Exception) {}
+    }
+
+    fun key(model: String, hist: List<Pair<Boolean, String>>): String {
+        val raw = model + "\u0001" + hist.takeLast(8).joinToString("\u0002") { (if (it.first) "U" else "M") + it.second }
+        return MessageDigest.getInstance("SHA-1").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
+    @Synchronized fun get(k: String): String? = map[k]
+
+    @Synchronized fun put(k: String, v: String) {
+        if (v.isEmpty() || v.length > 8000) return
+        map[k] = v
+        save()
+    }
+
+    @Synchronized fun clear() { map.clear(); save() }
+
+    private fun save() {
+        try {
+            val j = JSONObject()
+            for ((k, v) in map) j.put(k, v)
+            file?.writeText(j.toString())
+        } catch (_: Exception) {}
+    }
+}
+
+class Msg(val mine: Boolean, text: String, error: Boolean = false, cached: Boolean = false) {
     var text by mutableStateOf(text)
     var error by mutableStateOf(error)
+    var cached by mutableStateOf(cached)
+}
+
+/** kind: 0 idle, 1 listening, 2 thinking, 3 streaming, 4 retrying. */
+@Composable
+private fun AiStatus(kind: Int, latencyMs: Long) {
+    val inf = rememberInfiniteTransition(label = "ai")
+    val pulse = inf.animateFloat(0.3f, 1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "dot")
+    if (kind == 0 && latencyMs <= 0) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Box(Modifier.size(8.dp).graphicsLayer { alpha = if (kind == 0) 0.6f else pulse.value }.background(C.red, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            when (kind) {
+                1 -> "LISTENING..."
+                2 -> "THINKING..."
+                3 -> "STREAMING..."
+                4 -> "RETRYING..."
+                else -> "DONE  first token $latencyMs ms"
+            },
+            color = C.muted, fontSize = 11.sp, letterSpacing = 2.sp
+        )
+    }
 }
 
 @Composable
@@ -157,9 +261,14 @@ fun AiScreen(state: AppState) {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var attach by remember { mutableStateOf(false) }
-
+    var status by remember { mutableIntStateOf(0) }
+    var latency by remember { mutableStateOf(0L) }
     val main = remember { Handler(Looper.getMainLooper()) }
     val list = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        if (s.aiFast.value) withContext(Dispatchers.IO) { Gemini.warmup(s.apiKey.value) }
+    }
 
     fun send(q: String) {
         if (q.isBlank() || busy) return
@@ -176,15 +285,43 @@ fun AiScreen(state: AppState) {
             if (m === reply || m.error) continue
             hist.add(m.mine to (if (i == msgs.size - 2) prompt else m.text))
         }
+        val fast = s.aiFast.value
+        val model = s.model.value
+        val key = s.apiKey.value
         busy = true
+        status = 2
+        latency = 0L
+        val ck = AiCache.key(model, hist)
+        if (fast) {
+            val hit = AiCache.get(ck)
+            if (hit != null) {
+                reply.text = hit; reply.cached = true
+                busy = false; status = 0
+                return
+            }
+        }
+        val t0 = System.currentTimeMillis()
         scope.launch {
-            val err = withContext(Dispatchers.IO) {
-                Gemini.stream(s.apiKey.value, s.model.value, hist, { chunk -> main.post { reply.text += chunk } })
+            val err: String? = withContext(Dispatchers.IO) {
+                if (fast) {
+                    Gemini.stream(key, model, hist, true, { _ -> main.post { status = 4 } }) { chunk ->
+                        main.post {
+                            if (reply.text.isEmpty()) latency = System.currentTimeMillis() - t0
+                            status = 3
+                            reply.text += chunk
+                        }
+                    }
+                } else {
+                    val r = Gemini.ask(key, model, prompt)
+                    main.post { reply.text = r.second; if (!r.first) reply.error = true }
+                    null
+                }
             }
             if (err != null) {
                 if (reply.text.isEmpty()) { reply.text = err; reply.error = true } else reply.text += "\n\n[" + err + "]"
-            }
+            } else if (fast && !reply.error) AiCache.put(ck, reply.text)
             busy = false
+            status = 0
         }
     }
     LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length) {
@@ -213,9 +350,11 @@ fun AiScreen(state: AppState) {
                     SelectionContainer {
                         Text(if (m.text.isEmpty()) "..." else m.text, color = if (m.error) C.amber else C.white, fontSize = 14.sp)
                     }
+                    if (m.cached) Text("cached", color = C.muted, fontSize = 10.sp, letterSpacing = 1.sp)
                 }
             }
         }
+        AiStatus(if (busy) status else if (input.isNotEmpty()) 1 else 0, latency)
         Row(verticalAlignment = Alignment.CenterVertically) {
             HudButton("Attach terminal", filled = attach) { attach = !attach }
         }

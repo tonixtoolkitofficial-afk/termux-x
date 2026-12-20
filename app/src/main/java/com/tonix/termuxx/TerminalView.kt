@@ -345,14 +345,14 @@ fun InputSink(session: TerminalSession, focus: FocusRequester) {
 }
 
 @Composable
-fun KeyBtn(label: String, active: Boolean = false, onClick: () -> Unit) {
+fun KeyBtn(label: String, active: Boolean = false, idx: Int = 0, onClick: () -> Unit) {
     Box(
         Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 40.dp).clip(KeyShape)
-            .background(if (active) C.red else Color.Transparent)
-            .border(1.dp, C.red.copy(alpha = .8f), KeyShape)
+            .rBg(if (active) C.red else Color.Transparent, 2.4f)
+            .rBorder(KeyShape, SolidColor(C.red.copy(alpha = .8f)), 1.dp, 0.55f + idx * 0.03f, 0.4f)
             .clickable { Sfx.key(if (label == "ENTER") "enter" else if (label == " ") "space" else "key"); onClick() }.padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
-    ) { Text(label, color = if (active) Color.Black else C.white, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+    ) { Text(label, color = if (active) Color.Black else C.white, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.rAlpha(2.9f, 0.6f)) }
 }
 
 @Composable
@@ -361,42 +361,43 @@ fun KeyBar(state: AppState, session: TerminalSession, focus: FocusRequester) {
     val haptic = LocalHapticFeedback.current
     val hap = state.settings.haptic.value
     LaunchedEffect(session.id) { try { focus.requestFocus() } catch (_: Exception) {} }
+    var n = 0
     fun tick() { if (hap) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     Column(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 6.dp, vertical = 4.dp)) {
         InputSink(session, focus)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            KeyBtn("ESC") { tick(); session.sendRaw("\u001b") }
-            KeyBtn("TAB") { tick(); session.sendRaw("\t") }
-            KeyBtn("CTRL", session.ctrlOn) { tick(); session.ctrlOn = !session.ctrlOn }
-            KeyBtn("ALT", session.altOn) { tick(); session.altOn = !session.altOn }
-            KeyBtn("\u2190") { tick(); session.arrow('D') }
-            KeyBtn("\u2193") { tick(); session.arrow('B') }
-            KeyBtn("\u2191") { tick(); session.arrow('A') }
-            KeyBtn("\u2192") { tick(); session.arrow('C') }
-            KeyBtn("ENTER", true) { tick(); session.enter() }
-            KeyBtn("^C") { tick(); session.interrupt() }
-            KeyBtn("HOME") { tick(); session.sendRaw("\u001b[H") }
-            KeyBtn("END") { tick(); session.sendRaw("\u001b[F") }
-            KeyBtn("PGUP") { tick(); session.sendRaw("\u001b[5~") }
-            KeyBtn("PGDN") { tick(); session.sendRaw("\u001b[6~") }
+            KeyBtn("ESC", idx = n++) { tick(); session.sendRaw("\u001b") }
+            KeyBtn("TAB", idx = n++) { tick(); session.sendRaw("\t") }
+            KeyBtn("CTRL", session.ctrlOn, idx = n++) { tick(); session.ctrlOn = !session.ctrlOn }
+            KeyBtn("ALT", session.altOn, idx = n++) { tick(); session.altOn = !session.altOn }
+            KeyBtn("\u2190", idx = n++) { tick(); session.arrow('D') }
+            KeyBtn("\u2193", idx = n++) { tick(); session.arrow('B') }
+            KeyBtn("\u2191", idx = n++) { tick(); session.arrow('A') }
+            KeyBtn("\u2192", idx = n++) { tick(); session.arrow('C') }
+            KeyBtn("ENTER", true, idx = n++) { tick(); session.enter() }
+            KeyBtn("^C", idx = n++) { tick(); session.interrupt() }
+            KeyBtn("HOME", idx = n++) { tick(); session.sendRaw("\u001b[H") }
+            KeyBtn("END", idx = n++) { tick(); session.sendRaw("\u001b[F") }
+            KeyBtn("PGUP", idx = n++) { tick(); session.sendRaw("\u001b[5~") }
+            KeyBtn("PGDN", idx = n++) { tick(); session.sendRaw("\u001b[6~") }
             listOf("|", "/", "-", "~", ".", "*", ">", "<", "&", ";", "$", "\"", "'", "=", "_", "\\").forEach { k ->
-                KeyBtn(k) { tick(); session.typed(k) }
+                KeyBtn(k, idx = n++) { tick(); session.typed(k) }
             }
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            KeyBtn("ls") { session.send("ls -la") }
-            KeyBtn("cd ..") { session.send("cd ..") }
-            KeyBtn("cd ~") { session.send("cd ~") }
-            KeyBtn("pwd") { session.send("pwd") }
-            KeyBtn("storage") { session.send("cd ~/storage/shared") }
-            KeyBtn("pkg up") { session.send("pkg update") }
-            KeyBtn("clear") { session.clear() }
-            KeyBtn("^D") { session.eof() }
-            KeyBtn("^Z") { session.sendRaw("\u001a") }
-            KeyBtn("^L") { session.sendRaw("\u000c") }
-            KeyBtn("paste") { clip.getText()?.text?.let { session.paste(it) } }
-            KeyBtn("copy") { clip.setText(AnnotatedString(session.text())) }
+            KeyBtn("ls", idx = n++) { session.send("ls -la") }
+            KeyBtn("cd ..", idx = n++) { session.send("cd ..") }
+            KeyBtn("cd ~", idx = n++) { session.send("cd ~") }
+            KeyBtn("pwd", idx = n++) { session.send("pwd") }
+            KeyBtn("storage", idx = n++) { session.send("cd ~/storage/shared") }
+            KeyBtn("pkg up", idx = n++) { session.send("pkg update") }
+            KeyBtn("clear", idx = n++) { session.clear() }
+            KeyBtn("^D", idx = n++) { session.eof() }
+            KeyBtn("^Z", idx = n++) { session.sendRaw("\u001a") }
+            KeyBtn("^L", idx = n++) { session.sendRaw("\u000c") }
+            KeyBtn("paste", idx = n++) { clip.getText()?.text?.let { session.paste(it) } }
+            KeyBtn("copy", idx = n++) { clip.setText(AnnotatedString(session.text())) }
         }
     }
 }

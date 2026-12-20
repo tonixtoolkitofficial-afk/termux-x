@@ -123,6 +123,24 @@ object Sfx {
         later(t + 400) { if (bootOn()) e("panels", 0.8f) }
     }
 
+    /** Sounds for the staggered Home Terminal load (keyboard, panels, folder ticks, text). */
+    fun edexRevealStages() {
+        val s = settings ?: return
+        if (!s.sfxBoot.value) return
+        if (!isEdex()) {
+            for (t in longArrayOf(600, 1400, 1800, 2200, 2600, 2950)) later(t) { playKind("click") }
+            return
+        }
+        later(550) { e("keyboard", 0.9f, 1f, true) }
+        later(1350) { e("panels", 0.9f) }
+        for (t in longArrayOf(1550, 1750, 2000, 2200, 2450, 2700)) later(t) { e("folder", 0.8f, 0.95f + rnd.nextFloat() * 0.1f) }
+        later(1900) { e("panels", 0.8f) }
+        later(2300) { e("panels", 0.8f) }
+        later(2900) { e("granted", 0.85f) }
+        later(3050) { e("stdout", 0.6f) }
+        later(3200) { e("stdout", 0.6f) }
+    }
+
     fun edexTestBoot() {
         for (i in 0 until 6) later(i * 110L) { e("stdout", 0.7f) }
         later(800) { e("granted", 0.9f) }

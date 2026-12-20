@@ -12,6 +12,7 @@ import android.os.SystemClock
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -181,12 +182,17 @@ fun fmtBytes(b: Long): String = when {
 @Composable
 fun PanelHeader(left: String, right: String) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().rAlpha(2.9f, 0.6f)) {
             Text(left, color = C.muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
             Spacer(Modifier.weight(1f))
             Text(right, color = C.muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(C.red.copy(alpha = .45f)))
+        Box(
+            Modifier.fillMaxWidth().height(1.dp).drawBehind {
+                val p = if (Reveal.done) 1f else Reveal.p(1.4f, 0.6f)
+                drawRect(C.red.copy(alpha = .45f), size = Size(size.width * p, size.height))
+            }
+        )
     }
 }
 
@@ -200,7 +206,7 @@ fun Kv(k: String, v: String) {
 
 @Composable
 fun Gauge(label: String, value: String, progress: Float?, hist: List<Float>? = null) {
-    Column(Modifier.width(112.dp).clip(HudShape).border(1.dp, C.red.copy(alpha = .6f), HudShape).padding(8.dp)) {
+    Column(Modifier.width(112.dp).clip(HudShape).rBorder(HudShape, SolidColor(C.red.copy(alpha = .6f)), 1.dp, 1.9f, 0.5f).padding(8.dp).rAlpha(2.9f, 0.6f)) {
         Text(label, color = C.muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
         Text(value, color = C.white, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, fontFamily = FontFamily.Monospace)
         Spacer(Modifier.height(4.dp))
@@ -251,9 +257,9 @@ fun ClockWidget() {
     Column {
         PanelHeader("PANEL", "SYSTEM")
         Spacer(Modifier.height(4.dp))
-        Text(time, color = C.white.copy(alpha = .92f), fontSize = 34.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Light, letterSpacing = 2.sp)
-        Text(date, color = C.muted, fontSize = 10.sp, letterSpacing = 2.sp)
-        Text("UPTIME %d:%02d:%02d".format(up / 3600, (up / 60) % 60, up % 60), color = C.muted, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text(time, color = C.white.copy(alpha = .92f), fontSize = 34.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Light, letterSpacing = 2.sp, modifier = Modifier.rAlpha(2.9f, 0.6f))
+        Text(date, color = C.muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.rAlpha(2.9f, 0.6f))
+        Text("UPTIME %d:%02d:%02d".format(up / 3600, (up / 60) % 60, up % 60), color = C.muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.rAlpha(2.9f, 0.6f))
     }
 }
 
@@ -283,7 +289,7 @@ fun Globe(modifier: Modifier = Modifier) {
             floatArrayOf((cos(lat) * sin(lon)).toFloat(), sin(lat).toFloat(), (cos(lat) * cos(lon)).toFloat())
         }
     }
-    Canvas(modifier) {
+    Canvas(modifier.rScale(2.4f, 0.7f)) {
         val a = ang.value
         val r = size.minDimension / 2f * 0.92f
         val cx = size.width / 2f
@@ -348,7 +354,7 @@ fun Globe(modifier: Modifier = Modifier) {
 
 @Composable
 fun NetPanel(st: Stats) {
-    Column(Modifier.fillMaxWidth().clip(HudShape).border(1.dp, C.red.copy(alpha = .6f), HudShape).padding(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(HudShape).rBorder(HudShape, SolidColor(C.red.copy(alpha = .6f)), 1.dp, 2.0f, 0.5f).padding(10.dp).rAlpha(2.9f, 0.6f)) {
         PanelHeader("PANEL", "NETWORK")
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

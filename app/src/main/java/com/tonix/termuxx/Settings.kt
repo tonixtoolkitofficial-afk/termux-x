@@ -54,6 +54,16 @@ fun SettingsScreen(state: AppState) {
     ) {
         HudCard(Modifier.fillMaxWidth()) {
             Sect("Appearance")
+            SwitchRow("Staggered terminal load animation", "eDEX-UI style opening: borders, panels, globe, icons, buttons, then text (with sound)", s.staggerLoad.value) { s.staggerLoad.set(it) }
+            HudButton("Preview load animation", icon = Icons.Filled.PlayArrow) {
+                state.goRoot(Screen.Terminal)
+                Reveal.begin()
+                Sfx.edexRevealStages()
+                scope.launch { Reveal.run() }
+            }
+            Spacer(Modifier.height(10.dp))
+            SwitchRow("Classic / Normal terminal mode", "Mac-style window with red, yellow and green buttons instead of the eDEX-UI HUD", !s.edex.value) { s.edex.set(!it); Sfx.themeChange() }
+            Spacer(Modifier.height(6.dp))
             Text("Terminal theme", color = C.white)
             Spacer(Modifier.height(6.dp))
             ChoiceRow(listOf("edex" to "eDEX-UI HUD", "normal" to "Normal Terminal"), if (s.edex.value) "edex" else "normal") {
@@ -169,6 +179,9 @@ fun SettingsScreen(state: AppState) {
         }
         HudCard(Modifier.fillMaxWidth()) {
             Sect("AI (Gemini)")
+            SwitchRow("AI fast response / streaming", "Streams the answer as it is written, caches repeated prompts and retries network hiccups", s.aiFast.value) { s.aiFast.set(it) }
+            HudButton("Clear AI cache") { AiCache.clear(); toast(ctx, "AI cache cleared") }
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = keyText, onValueChange = { keyText = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 visualTransformation = PasswordVisualTransformation(),

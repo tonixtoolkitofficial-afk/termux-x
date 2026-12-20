@@ -56,11 +56,26 @@ fun AppRoot(state: AppState) {
         else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     Box(Modifier.fillMaxSize().background(C.bg)) {
-        val bootShown = !booted || state.bootPreview
-        if (!bootShown) {
-            BackgroundLayer(state.settings)
-            if (state.settings.edex.value && state.settings.grid.value) {
-                DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
+        val shellReady = booted && unlocked && envReady
+        var revealRan by remember { mutableStateOf(false) }
+        val stagger = state.settings.staggerLoad.value
+        LaunchedEffect(shellReady) {
+            if (shellReady && !revealRan) {
+                if (stagger) {
+                    Reveal.begin()
+                    revealRan = true
+                    Sfx.edexRevealStages()
+                    Reveal.run()
+                } else revealRan = true
+            }
+        }
+        val hiddenBg = !booted || state.bootPreview || (shellReady && !revealRan && stagger)
+        if (!hiddenBg) {
+            Box(Modifier.fillMaxSize().rAlpha(0.3f, 0.9f)) {
+                BackgroundLayer(state.settings)
+                if (state.settings.edex.value && state.settings.grid.value) {
+                    DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
+                }
             }
         }
         Box(
@@ -88,7 +103,7 @@ fun AppRoot(state: AppState) {
             !booted -> {}
             !unlocked -> LockScreen(state.settings) { unlocked = true }
             !envReady -> SetupScreen(state) { envReady = true; if (state.sessions.isEmpty()) state.newTab() }
-            else -> Shell(state)
+            else -> if (revealRan || !stagger) Shell(state)
         }
         }
         if (!booted) BootScreen(state.settings) { booted = true }
@@ -143,22 +158,27 @@ fun TopBar(state: AppState, screen: Screen, openMenu: () -> Unit) {
         Modifier.fillMaxWidth().background(C.panel).height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = openMenu) { Icon(Icons.Filled.Menu, "Menu", tint = C.white) }
+        IconButton(onClick = openMenu, modifier = Modifier.rAlpha(2.4f, 0.5f)) { Icon(Icons.Filled.Menu, "Menu", tint = C.white) }
         if (state.stack.size > 1) {
-            IconButton(onClick = { state.back() }) { Icon(Icons.Filled.ArrowBack, "Back", tint = C.white) }
+            IconButton(onClick = { state.back() }, modifier = Modifier.rAlpha(2.4f, 0.5f)) { Icon(Icons.Filled.ArrowBack, "Back", tint = C.white) }
         }
-        Logo(30.dp)
+        Logo(30.dp, Modifier.rScale(2.4f, 0.5f))
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).rAlpha(2.9f, 0.6f)) {
             Text(titleOf(screen), color = C.white, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
             Text(
                 if (state.mode == Mode.CYBER) "CYBER SECURITY MODE" else "DEVELOPER MODE",
                 color = accent, fontSize = 10.sp, letterSpacing = 2.sp
             )
         }
-        Text(state.maintenance, color = C.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp))
+        Text(state.maintenance, color = C.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp).rAlpha(2.9f, 0.6f))
     }
-    HorizontalDivider(color = accent.copy(alpha = .5f))
+    Box(
+        Modifier.fillMaxWidth().height(1.dp).drawBehind {
+            val p = if (Reveal.done) 1f else Reveal.p(0f, 0.7f)
+            drawRect(accent.copy(alpha = .5f), size = androidx.compose.ui.geometry.Size(size.width * p, size.height))
+        }
+    )
 }
 
 @Composable

@@ -93,8 +93,9 @@ fun HudCard(
         modifier
             .clip(HudShape)
             .background(C.bg)
-            .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = .95f), accent.copy(alpha = .3f), accent.copy(alpha = .75f))), HudShape)
-            .padding(pad),
+            .rBorder(HudShape, Brush.linearGradient(listOf(accent.copy(alpha = .95f), accent.copy(alpha = .3f), accent.copy(alpha = .75f))), 1.dp, 1.7f, 0.5f)
+            .padding(pad)
+            .rAlpha(2.9f, 0.6f),
         content = content
     )
 }
@@ -113,10 +114,11 @@ fun HudButton(
         modifier
             .heightIn(min = 44.dp)
             .clip(KeyShape)
-            .background(if (filled) accent else Color.Transparent)
-            .border(1.dp, accent.copy(alpha = if (filled) 1f else .6f), KeyShape)
+            .rBg(if (filled) accent else Color.Transparent, 2.4f)
+            .rBorder(KeyShape, SolidColor(accent.copy(alpha = if (filled) 1f else .6f)), 1.dp, 1.8f, 0.5f)
             .clickable { Sfx.click(); onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .rAlpha(2.9f, 0.6f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {

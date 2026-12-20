@@ -52,8 +52,8 @@ fun TabBar(state: AppState) {
                 Box {
                     Row(
                         Modifier.height(34.dp).clip(shape)
-                            .background(if (sel) C.red else Color.Transparent)
-                            .border(1.dp, C.red.copy(alpha = if (sel) 1f else .5f), shape)
+                            .rBg(if (sel) C.red else Color.Transparent, 2.4f)
+                            .rBorder(shape, SolidColor(C.red.copy(alpha = if (sel) 1f else .5f)), 1.dp, 1.3f, 0.5f)
                             .clickable { if (sel) menuFor = i else state.current = i }
                             .padding(start = 12.dp, end = if (edex) 24.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -62,7 +62,8 @@ fun TabBar(state: AppState) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             t.name.uppercase(), color = if (sel) Color.Black else C.white.copy(alpha = .8f),
-                            fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, maxLines = 1
+                            fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, maxLines = 1,
+                            modifier = Modifier.rAlpha(2.9f, 0.6f)
                         )
                     }
                     DropdownMenu(expanded = menuFor == i, onDismissRequest = { menuFor = -1 }) {
@@ -87,12 +88,12 @@ fun TabBar(state: AppState) {
 @Composable
 fun EdexFrame(content: @Composable BoxScope.() -> Unit) {
     val shape = CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp)
-    Box(Modifier.fillMaxSize().clip(shape).background(C.bg).border(1.dp, C.red, shape), content = content)
+    Box(Modifier.fillMaxSize().clip(shape).background(C.bg).rBorder(shape, SolidColor(C.red), 1.dp, 0.1f, 0.9f), content = content)
 }
 
 @Composable
 fun TrafficLight(color: Color, onClick: () -> Unit) {
-    Box(Modifier.size(32.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(32.dp).rAlpha(2.4f, 0.5f).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.size(14.dp).clip(CircleShape).background(color))
     }
 }
@@ -100,7 +101,7 @@ fun TrafficLight(color: Color, onClick: () -> Unit) {
 @Composable
 fun MacWindow(state: AppState, session: TerminalSession, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxSize().clip(shape).background(Color.Black).border(1.dp, C.red, shape)) {
+    Column(Modifier.fillMaxSize().clip(shape).background(Color.Black).rBorder(shape, SolidColor(C.red), 1.dp, 0.1f, 0.9f)) {
         Box(Modifier.fillMaxWidth().height(40.dp).background(Color(0xFF0D0D0D)).padding(horizontal = 6.dp)) {
             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                 TrafficLight(Color(0xFFFF5F57)) { state.closeTab(state.current) }
@@ -110,7 +111,7 @@ fun MacWindow(state: AppState, session: TerminalSession, content: @Composable Bo
             Text(
                 session.name + " - sh - " + session.cwd, color = C.white.copy(alpha = .8f), fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp)
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp).rAlpha(2.9f, 0.6f)
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.red.copy(alpha = .35f)))
@@ -145,8 +146,8 @@ fun TermPane(state: AppState, session: TerminalSession?, storageOk: Boolean, mod
         if (!state.zen) TabBar(state)
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
             if (session != null) {
-                if (s.edex.value) EdexFrame { TerminalView(state, session, Modifier.fillMaxSize(), tap) }
-                else MacWindow(state, session) { TerminalView(state, session, Modifier.fillMaxSize(), tap) }
+                if (s.edex.value) EdexFrame { TerminalView(state, session, Modifier.fillMaxSize().rAlpha(2.9f, 0.7f), tap) }
+                else MacWindow(state, session) { TerminalView(state, session, Modifier.fillMaxSize().rAlpha(2.9f, 0.7f), tap) }
             }
         }
         if (session != null) KeyBar(state, session, focus)
@@ -177,7 +178,7 @@ fun Widgets(state: AppState, st: Stats, side: Boolean) {
 @Composable
 fun ToggleBar(s: AppSettings) {
     Row(
-        Modifier.fillMaxWidth().height(28.dp).clickable { s.hudOpen.set(!s.hudOpen.value) }.padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(28.dp).clickable { s.hudOpen.set(!s.hudOpen.value) }.padding(horizontal = 12.dp).rAlpha(2.9f, 0.6f),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(if (s.hudOpen.value) "\u25B2 HIDE WIDGETS" else "\u25BC SHOW WIDGETS", color = C.muted, fontSize = 10.sp, letterSpacing = 2.sp)
