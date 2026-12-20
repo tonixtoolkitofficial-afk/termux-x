@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.SoundPool
+import android.os.Handler
+import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -31,10 +33,126 @@ object Sfx {
     private var lastNs = 0L
     private val rnd = Random(System.nanoTime())
     @Volatile private var stopFlag = false
+    // ---- original eDEX-UI sound pack (res/raw/edex_*.wav) ----
+    private var edex: SoundPool? = null
+    private val eIds = HashMap<String, Int>()
+    private val eReady = HashSet<Int>()
+    private val eStreams = ArrayList<Int>()
+    private val hand = Handler(Looper.getMainLooper())
+    private var lastLineMs = 0L
+    private var lastOutMs = 0L
+    private var lastKeyMs = 0L
     private val kinds = listOf("key", "space", "enter", "back", "click", "toggle_on", "toggle_off", "error")
 
     // ---------------------------------------------------------------- public API
-    fun init(ctx: Context, s: AppSettings) { settings = s; rebuild(ctx) }
+    fun init(ctx: Context, s: AppSettings) { settings = s; rebuild(ctx); initEdex(ctx) }
+
+    fun initEdex(ctx: Context) {
+        Thread {
+            try {
+                val sp = SoundPool.Builder().setMaxStreams(14).setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                ).build()
+                sp.setOnLoadCompleteListener { _, id, status -> if (status == 0) synchronized(eReady) { eReady.add(id) } }
+                val m = mapOf(
+                    "alarm" to R.raw.edex_alarm, "denied" to R.raw.edex_denied, "error" to R.raw.edex_error,
+                    "expand" to R.raw.edex_expand, "folder" to R.raw.edex_folder, "granted" to R.raw.edex_granted,
+                    "info" to R.raw.edex_info, "keyboard" to R.raw.edex_keyboard, "panels" to R.raw.edex_panels,
+                    "stdin" to R.raw.edex_stdin, "stdout" to R.raw.edex_stdout, "theme" to R.raw.edex_theme
+                )
+                val ids = HashMap<String, Int>()
+                for ((k, r) in m) ids[k] = sp.load(ctx, r, 1)
+                synchronized(eIds) { eIds.putAll(ids) }
+                edex = sp
+            } catch (_: Throwable) {}
+        }.start()
+    }
+
+    private fun isEdex() = settings?.sfxStyle?.value == "edex"
+    private fun bootOn() = settings?.sfxBoot?.value == true && isEdex()
+
+    private fun e(name: String, gain: Float = 1f, rate: Float = 1f, track: Boolean = false) {
+        val s = settings ?: return
+        val id = synchronized(eIds) { eIds[name] } ?: return
+        if (!synchronized(eReady) { eReady.contains(id) }) return
+        val v = (s.sfxVol.value / 100f * gain).coerceIn(0f, 1f)
+        val sid = edex?.play(id, v, v, 1, 0, rate) ?: 0
+        if (track && sid != 0) synchronized(eStreams) { eStreams.add(sid) }
+    }
+
+    private fun later(ms: Long, r: () -> Unit) { hand.postDelayed({ try { r() } catch (_: Throwable) {} }, ms) }
+
+    /** Boot log line tick (eDEX "stdout"), rate limited. */
+    fun edexLine() {
+        if (!bootOn()) return
+        val now = System.currentTimeMillis()
+        if (now - lastLineMs < 70) return
+        lastLineMs = now
+        e("stdout", 0.7f, 0.96f + rnd.nextFloat() * 0.1f)
+    }
+
+    /** Log finished: "granted", then the long "theme" shimmer under the glitchy logo. */
+    fun edexBrand(len: Float) {
+        if (!bootOn()) return
+        e("granted", 0.9f)
+        var t = 600L
+        val end = (len * 1000).toLong()
+        while (t < end - 300 || t == 600L) {
+            later(t) { if (bootOn()) e("theme", 0.9f, 1f, true) }
+            t += 3000L
+        }
+    }
+
+    /** Welcome stage: frame "expand", then the "keyboard" build-up. */
+    fun edexWelcome(len: Float) {
+        if (!bootOn()) return
+        e("expand", 0.9f, 1f, true)
+        later(max(350L, (len * 450).toLong())) { if (bootOn()) e("keyboard", 0.9f, 1f, true) }
+    }
+
+    /** UI reveal after boot: panels, a cascade of folder ticks, panels again. */
+    fun edexReveal() {
+        if (!bootOn()) return
+        e("panels", 0.9f)
+        var t = 350L
+        for (i in 0 until 7) {
+            later(t) { if (bootOn()) e("folder", 0.8f, 0.95f + rnd.nextFloat() * 0.1f) }
+            t += 200L + rnd.nextInt(320)
+        }
+        later(t + 400) { if (bootOn()) e("panels", 0.8f) }
+    }
+
+    fun edexTestBoot() {
+        for (i in 0 until 6) later(i * 110L) { e("stdout", 0.7f) }
+        later(800) { e("granted", 0.9f) }
+        later(1400) { e("theme", 0.9f, 1f, true) }
+        later(4600) { e("expand", 0.9f, 1f, true) }
+        later(5600) { e("keyboard", 0.9f, 1f, true) }
+        later(6900) { e("panels", 0.9f) }
+        for (i in 0 until 5) later(7300L + i * 260L) { e("folder", 0.8f) }
+    }
+
+    fun stopEdex() {
+        hand.removeCallbacksAndMessages(null)
+        val ids = synchronized(eStreams) { val c = ArrayList(eStreams); eStreams.clear(); c }
+        for (id in ids) try { edex?.stop(id) } catch (_: Throwable) {}
+    }
+
+    /** Terminal output tick (eDEX "stdout"). */
+    fun output() {
+        if (!master() || !isEdex()) return
+        val now = System.currentTimeMillis()
+        if (now - lastOutMs < 110 || now - lastKeyMs < 90) return
+        lastOutMs = now
+        e("stdout", 0.55f, 0.97f + rnd.nextFloat() * 0.06f)
+    }
+
+    fun nav() { if (!master()) return; lastNs = System.nanoTime(); if (isEdex()) e("panels", 0.9f) else playKind("click") }
+    fun info() { if (!master()) return; lastNs = System.nanoTime(); if (isEdex()) e("info", 0.8f) else playKind("click") }
+    fun themeChange() { if (!master()) return; lastNs = System.nanoTime(); if (isEdex()) e("theme", 0.85f, 1f, true) else playKind("toggle_on") }
+    fun alarm() { if (!master()) return; if (isEdex()) e("alarm", 0.9f) else playKind("error") }
+
 
     fun rebuild(ctx: Context) {
         val s = settings ?: return
@@ -79,6 +197,11 @@ object Sfx {
     fun key(kind: String = "key") {
         if (!master()) return
         lastNs = System.nanoTime()
+        lastKeyMs = System.currentTimeMillis()
+        if (isEdex()) {
+            e("stdin", 0.95f, if (kind == "space") 0.94f else if (kind == "enter") 0.88f else 0.97f + rnd.nextFloat() * 0.06f)
+            return
+        }
         playKind(kind)
     }
 
@@ -88,16 +211,16 @@ object Sfx {
         val now = System.nanoTime()
         if (now - lastNs < 60_000_000L) return
         lastNs = now
-        playKind("click")
+        if (isEdex()) e("folder", 0.9f, 0.97f + rnd.nextFloat() * 0.06f) else playKind("click")
     }
 
     fun toggle(on: Boolean) {
         if (!master()) return
         lastNs = System.nanoTime()
-        playKind(if (on) "toggle_on" else "toggle_off")
+        if (isEdex()) { if (on) e("info", 0.8f) else e("folder", 0.9f, 0.9f) } else playKind(if (on) "toggle_on" else "toggle_off")
     }
 
-    fun error() { if (master()) playKind("error") }
+    fun error() { if (master()) { if (isEdex()) e("error", 0.9f) else playKind("error") } }
 
     /** Settings test buttons: ignores the master switch, respects volume. */
     fun preview(kind: String) { lastNs = System.nanoTime(); playKind(kind) }
@@ -431,5 +554,5 @@ object Sfx {
         }.start()
     }
 
-    fun stopBoot() { stopFlag = true }
+    fun stopBoot() { stopFlag = true; stopEdex() }
 }

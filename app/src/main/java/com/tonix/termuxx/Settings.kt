@@ -57,7 +57,7 @@ fun SettingsScreen(state: AppState) {
             Text("Terminal theme", color = C.white)
             Spacer(Modifier.height(6.dp))
             ChoiceRow(listOf("edex" to "eDEX-UI HUD", "normal" to "Normal Terminal"), if (s.edex.value) "edex" else "normal") {
-                s.edex.set(it == "edex"); toast(ctx, if (it == "edex") "eDEX-UI HUD on" else "Normal Terminal on")
+                s.edex.set(it == "edex"); Sfx.themeChange(); toast(ctx, if (it == "edex") "eDEX-UI HUD on" else "Normal Terminal on")
             }
             Spacer(Modifier.height(12.dp))
             Text("Accent color", color = C.white)
@@ -65,7 +65,7 @@ fun SettingsScreen(state: AppState) {
             ChoiceRow(
                 listOf("mono" to "B&W", "red" to "Red", "purple" to "Purple", "cyan" to "Cyan", "green" to "Green", "amber" to "Amber"),
                 s.accent.value
-            ) { s.accent.set(it); C.accentName = it }
+            ) { s.accent.set(it); C.accentName = it; Sfx.themeChange() }
             Spacer(Modifier.height(12.dp))
             Text("Terminal text color", color = C.white)
             Spacer(Modifier.height(6.dp))
@@ -135,7 +135,7 @@ fun SettingsScreen(state: AppState) {
             Text("Sound style", color = C.white)
             Spacer(Modifier.height(6.dp))
             ChoiceRow(
-                listOf("cinematic" to "Cinematic", "mech" to "Mechanical", "scifi" to "Sci-fi", "minimal" to "Soft", "retro" to "Retro"),
+                listOf("edex" to "eDEX-UI original", "cinematic" to "Cinematic synth", "mech" to "Mechanical", "scifi" to "Sci-fi", "minimal" to "Soft", "retro" to "Retro"),
                 s.sfxStyle.value
             ) { s.sfxStyle.set(it); Sfx.rebuild(ctx) }
             Spacer(Modifier.height(10.dp))
@@ -144,6 +144,7 @@ fun SettingsScreen(state: AppState) {
                 HudButton("Test enter") { Sfx.preview("enter") }
                 HudButton("Test click") { Sfx.preview("click") }
                 HudButton("Test switch") { Sfx.preview("toggle_on") }
+                HudButton("Test eDEX startup") { Sfx.edexTestBoot() }
             }
         }
         HudCard(Modifier.fillMaxWidth()) {

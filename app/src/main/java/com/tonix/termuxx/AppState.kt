@@ -78,6 +78,7 @@ class AppState(val ctx: Context) {
 
     fun switchMode(m: Mode) {
         mode = m
+        Sfx.themeChange()
         settings.mode.set(if (m == Mode.CYBER) "cyber" else "dev")
         Maintenance.run(this)
     }

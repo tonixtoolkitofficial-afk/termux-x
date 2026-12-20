@@ -97,6 +97,7 @@ fun Shell(state: AppState) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val screen = state.stack.last()
+    LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) Sfx.nav() }
     BackHandler(enabled = drawer.isOpen || state.stack.size > 1) {
         if (drawer.isOpen) scope.launch { drawer.close() } else state.back()
     }

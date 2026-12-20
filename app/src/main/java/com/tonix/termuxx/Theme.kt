@@ -50,7 +50,7 @@ object C {
     val purple: Color get() = if (accentName == "mono") Color(0xFFBDBDBD) else Color(0xFFB66DFF)
 }
 
-fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+fun toast(ctx: Context, msg: String) { Sfx.info(); Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
 
 @Composable
 fun TermuxXTheme(content: @Composable () -> Unit) {

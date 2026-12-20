@@ -53,7 +53,7 @@ class AppSettings(ctx: Context) {
     val sfxVol = IntPref(sp, "sfx_vol", 70)
     val sfxBoot = BoolPref(sp, "sfx_boot", true)
     val sfxKeys = BoolPref(sp, "sfx_keys", false)
-    val sfxStyle = StrPref(sp, "sfx_style", "cinematic")
+    val sfxStyle = StrPref(sp, "sfx_style2", "edex")
     val bgUri = StrPref(sp, "bg_uri", "")
     val bgFit = StrPref(sp, "bg_fit", "cover")
     val bgAlpha = IntPref(sp, "bg_alpha", 100)

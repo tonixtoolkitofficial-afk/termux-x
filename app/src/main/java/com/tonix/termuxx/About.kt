@@ -48,6 +48,7 @@ fun AboutScreen() {
         Block("Capabilities", "Unlimited terminal tabs. Developer mode with persistent projects, editor, live preview and local hosting. Cyber Security mode with Wi-Fi and interface monitor, USB adapter detection and an Nmap topology graph. Gemini AI assistant. Live telemetry. PIN lock and encrypted key storage. On-demand screen recording.")
         Block("Architecture", "Kotlin and Jetpack Compose. Modules: HUD and navigation, app state, terminal session bridge, background maintenance, projects and storage export, editor and local server, network and USB monitor, Nmap parser and graph renderer, Gemini client, settings and security, screen recorder.")
         Block("Intended use", "Education, development and authorized security testing only. Only scan networks and devices you own or have written permission to test.")
-        Block("Good to know", "The shell is Android's built-in sh. Commands such as pkg, nmap, python or node work once those programs are installed on the device. Monitor mode and packet injection with external adapters need root and a kernel driver.")
+        Block("Good to know", "Terminal sessions run a real PTY with the official Termux packages (pkg, apt, git, nmap). Monitor mode and packet injection with external adapters need root and a kernel driver.")
+        Block("Credits", "Sound effects: eDEX-UI by GitSquared, composed by IceWolf (GPL-3.0). Terminal environment: Termux packages. See THIRD_PARTY_NOTICES.md.")
     }
 }

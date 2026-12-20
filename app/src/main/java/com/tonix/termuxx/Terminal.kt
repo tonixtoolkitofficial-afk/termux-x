@@ -87,6 +87,7 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
 
     private fun onData(b: ByteArray) {
         emu.feed(b, b.size)
+        Sfx.output()
         if (logging) {
             try {
                 if (logOut == null) {
