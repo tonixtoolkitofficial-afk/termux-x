@@ -339,7 +339,7 @@ fun Globe(modifier: Modifier = Modifier) {
         for (c in cities) {
             proj(c[0], c[1], c[2])
             if (o[2] > 0.05f) {
-                drawCircle(Color.White, 2.6f, Offset(o[0], o[1]))
+                drawCircle(C.white, 2.6f, Offset(o[0], o[1]))
                 drawCircle(col.copy(alpha = 1f - pulse), 3f + pulse * 9f, Offset(o[0], o[1]), style = Stroke(1.2f))
             }
         }
@@ -398,7 +398,7 @@ fun NetPanel(st: Stats) {
 
 @Composable
 fun ModePanel(state: AppState) {
-    val accent = if (state.mode == Mode.CYBER) C.red else C.purple
+    val accent = C.red
     HudCard(Modifier.fillMaxWidth(), accent = accent, pad = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

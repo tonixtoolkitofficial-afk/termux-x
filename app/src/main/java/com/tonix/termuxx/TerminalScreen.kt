@@ -100,7 +100,7 @@ fun TrafficLight(color: Color, onClick: () -> Unit) {
 @Composable
 fun MacWindow(state: AppState, session: TerminalSession, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxSize().clip(shape).background(Color.Black).border(1.dp, Color.White, shape)) {
+    Column(Modifier.fillMaxSize().clip(shape).background(Color.Black).border(1.dp, C.red, shape)) {
         Box(Modifier.fillMaxWidth().height(40.dp).background(Color(0xFF0D0D0D)).padding(horizontal = 6.dp)) {
             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                 TrafficLight(Color(0xFFFF5F57)) { state.closeTab(state.current) }
@@ -108,12 +108,12 @@ fun MacWindow(state: AppState, session: TerminalSession, content: @Composable Bo
                 TrafficLight(Color(0xFF28C840)) { state.zen = !state.zen }
             }
             Text(
-                session.name + " - sh - " + session.cwd, color = Color.White.copy(alpha = .8f), fontSize = 12.sp,
+                session.name + " - sh - " + session.cwd, color = C.white.copy(alpha = .8f), fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 104.dp)
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .35f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.red.copy(alpha = .35f)))
         Box(Modifier.weight(1f).fillMaxWidth(), content = content)
     }
 }

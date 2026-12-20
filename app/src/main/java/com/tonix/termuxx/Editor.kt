@@ -227,7 +227,7 @@ fun PreviewPane(dir: File, rel: String, fallbackHtml: String) {
 fun EditorField(state: AppState, tfv: TextFieldValue, onChange: (TextFieldValue) -> Unit) {
     val s = state.settings
     val col = textColorOf(s.textColor.value)
-    val vt = remember(state.editorPath, s.textColor.value, s.syntax.value) {
+    val vt = remember(state.editorPath, s.textColor.value, s.syntax.value, C.accentName) {
         Highlighter(extOf(state.editorPath), col, paletteOf(s.syntax.value))
     }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {

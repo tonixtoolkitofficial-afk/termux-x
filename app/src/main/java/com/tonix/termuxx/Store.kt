@@ -112,7 +112,7 @@ fun textColorOf(name: String): Color = when (name) {
 class Palette(val kw: Color, val str: Color, val num: Color, val com: Color, val tag: Color)
 
 fun paletteOf(name: String): Palette = when (name) {
-    "ocean" -> Palette(Color(0xFF6CB6FF), Color(0xFF7EE787), Color(0xFFFFA657), Color(0xFF6E7681), Color(0xFF79C0FF))
     "mono" -> Palette(Color(0xFFFFFFFF), Color(0xFFBBBBBB), Color(0xFFDDDDDD), Color(0xFF666666), Color(0xFFFFFFFF))
-    else -> Palette(Color(0xFFB66DFF), Color(0xFF3DDC84), Color(0xFFFFB020), Color(0xFF7A7A85), Color(0xFFFF2A2A))
+    "ocean" -> Palette(C.red, Color(0xFFFFFFFF), C.red.copy(alpha = .7f), C.muted, C.red)
+    else -> Palette(C.red, C.red.copy(alpha = .8f), C.red.copy(alpha = .6f), C.muted, C.red)
 }

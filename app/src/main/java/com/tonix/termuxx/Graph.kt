@@ -221,17 +221,17 @@ fun GraphScreen(state: AppState) {
                     }
                     nodes.forEach { n ->
                         val h = n.host
+                        val isRisky = h != null && h.ports.any { it.num in risky }
                         val col = when {
-                            n.kind == 0 -> C.purple
-                            n.kind == 1 -> C.red
-                            h != null && h.ports.any { it.num in risky } -> C.amber
-                            h != null && h.ports.isNotEmpty() -> C.green
+                            n.kind == 0 || n.kind == 1 -> C.red
+                            h != null && h.ports.isNotEmpty() -> C.red
                             else -> C.muted
                         }
                         val rad = (if (n.kind == 2) 16f else 22f) * scale.coerceIn(0.7f, 2f)
                         drawCircle(col.copy(alpha = .18f), rad * 1.7f, at(n))
                         drawCircle(col, rad, at(n))
-                        if (h != null && h == selected) drawCircle(Color.White, rad + 5f, at(n), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                        if (isRisky) drawCircle(C.white, rad + 9f, at(n), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+                        if (h != null && h == selected) drawCircle(C.white, rad + 5f, at(n), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
                         val m = tm.measure(n.label, TextStyle(color = C.white, fontSize = 10.sp))
                         drawText(m, topLeft = Offset(at(n).x - m.size.width / 2f, at(n).y + rad + 6f))
                     }
@@ -247,7 +247,7 @@ fun GraphScreen(state: AppState) {
                     Spacer(Modifier.height(6.dp))
                     if (sel.ports.isEmpty()) Text("no open ports found", color = C.muted, fontSize = 12.sp)
                     sel.ports.forEach {
-                        Text("${it.num}/${it.proto}  ${it.service}", color = if (it.num in risky) C.amber else C.green, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text((if (it.num in risky) "! " else "  ") + "${it.num}/${it.proto}  ${it.service}", color = if (it.num in risky) C.amber else C.green, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -262,6 +262,6 @@ fun GraphScreen(state: AppState) {
                 }
             }
         }
-        Text("pinch to zoom, drag to pan, tap a node. Green: open ports, amber: risky ports, red: gateway.", color = C.muted, fontSize = 10.sp)
+        Text("pinch to zoom, drag to pan, tap a node. Filled: open ports. Ring: risky ports. Bright: gateway.", color = C.muted, fontSize = 10.sp)
     }
 }

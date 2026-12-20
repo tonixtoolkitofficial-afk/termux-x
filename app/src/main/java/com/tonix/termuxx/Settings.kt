@@ -117,7 +117,7 @@ fun SettingsScreen(state: AppState) {
             Text("Animation color", color = C.white)
             Spacer(Modifier.height(6.dp))
             ChoiceRow(
-                listOf("linked" to "Linked to accent", "white" to "White", "red" to "Red", "cyan" to "Cyan", "green" to "Green", "purple" to "Purple", "amber" to "Amber"),
+                listOf("linked" to "Linked to text color", "white" to "White", "red" to "Red", "cyan" to "Cyan", "green" to "Green", "purple" to "Purple", "amber" to "Amber"),
                 s.bootColor.value
             ) { s.bootColor.set(it) }
             Spacer(Modifier.height(10.dp))
@@ -187,7 +187,7 @@ fun SettingsScreen(state: AppState) {
                 modifier = Modifier.fillMaxWidth(), label = { Text("Model name") }
             )
             Spacer(Modifier.height(6.dp))
-            ChoiceRow(listOf("gemini-2.5-flash" to "2.5 Flash", "gemini-2.5-pro" to "2.5 Pro", "gemini-2.0-flash" to "2.0 Flash"), s.model.value) { s.model.set(it) }
+            ChoiceRow(MODEL_PRESETS, s.model.value) { s.model.set(it) }
             Spacer(Modifier.height(8.dp))
             HudButton(if (testing) "Testing..." else "Test connection") {
                 if (!testing) {

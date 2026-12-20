@@ -56,9 +56,12 @@ fun AppRoot(state: AppState) {
         else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     Box(Modifier.fillMaxSize().background(C.bg)) {
-        BackgroundLayer(state.settings)
-        if (state.settings.edex.value && state.settings.grid.value) {
-            DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
+        val bootShown = !booted || state.bootPreview
+        if (!bootShown) {
+            BackgroundLayer(state.settings)
+            if (state.settings.edex.value && state.settings.grid.value) {
+                DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
+            }
         }
         Box(
             Modifier.fillMaxSize().systemBarsPadding().imePadding()
@@ -82,13 +85,14 @@ fun AppRoot(state: AppState) {
                 }
         ) {
         when {
-            !booted -> BootScreen(state.settings) { booted = true }
+            !booted -> {}
             !unlocked -> LockScreen(state.settings) { unlocked = true }
             !envReady -> SetupScreen(state) { envReady = true; if (state.sessions.isEmpty()) state.newTab() }
             else -> Shell(state)
         }
-        if (state.bootPreview) BootScreen(state.settings) { state.bootPreview = false }
         }
+        if (!booted) BootScreen(state.settings) { booted = true }
+        if (state.bootPreview) BootScreen(state.settings) { state.bootPreview = false }
     }
 }
 
@@ -134,7 +138,7 @@ fun Shell(state: AppState) {
 
 @Composable
 fun TopBar(state: AppState, screen: Screen, openMenu: () -> Unit) {
-    val accent = if (state.mode == Mode.CYBER) C.red else C.purple
+    val accent = C.red
     Row(
         Modifier.fillMaxWidth().background(C.panel).height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -204,7 +208,7 @@ fun DrawerContent(state: AppState, close: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             DrawerItem(Icons.Filled.Terminal, "Terminal", cur == Screen.Terminal) { state.goRoot(Screen.Terminal); close() }
-            ModeCard("Developer", "Code, web and scripts", Icons.Filled.Code, state.mode == Mode.DEV, C.purple,
+            ModeCard("Developer", "Code, web and scripts", Icons.Filled.Code, state.mode == Mode.DEV, C.red,
                 onClick = { state.switchMode(Mode.DEV); state.goRoot(Screen.Terminal); close() }) {
                 DrawerItem(Icons.Filled.Folder, "Projects", cur == Screen.Projects) { state.goRoot(Screen.Projects); close() }
                 DrawerItem(Icons.Filled.Edit, "Web Development", cur == Screen.Editor) { state.goRoot(Screen.Editor); close() }

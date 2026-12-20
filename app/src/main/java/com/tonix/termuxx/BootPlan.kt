@@ -53,7 +53,7 @@ fun bootColorOf(s: AppSettings): Color = when (s.bootColor.value) {
     "green" -> Color(0xFF39FF14)
     "purple" -> Color(0xFFB66DFF)
     "amber" -> Color(0xFFFFB020)
-    else -> C.red
+    else -> textColorOf(s.textColor.value)
 }
 
 fun glitchColors(c: Color): Pair<Color, Color> {
@@ -137,7 +137,7 @@ class BootPlan(val duration: Float, val loop: Boolean, info: SysInfo) {
                 if (fi < fixed.size) { texts.add(fixed[fi]); fi++; continue }
                 when (r.nextInt(4)) {
                     0 -> texts.add("[${"%d.%06d".format(c, r.nextInt(999999))}] heap 0x${hex(r, 8)}-0x${hex(r, 8)}" to 0)
-                    1 -> texts.add(bytes(r, 16) to 3)
+                    1 -> texts.add("checksum ${hex(r, 8)} verified" to 0)
                     2 -> texts.add("pid ${1000 + r.nextInt(8000)} thread ${r.nextInt(64)} sync ok" to 0)
                     else -> texts.add("seg ${hex(r, 4)} crc ${hex(r, 8)} verified" to 1)
                 }
@@ -147,7 +147,7 @@ class BootPlan(val duration: Float, val loop: Boolean, info: SysInfo) {
                 texts.add("boot: handing control to user" to 2)
             } else {
                 texts.add("== CYCLE ${c + 1}/$cycles COMPLETE ==" to 2)
-                texts.add("next: ${names[(c + 1) % 3]}" to 3)
+                texts.add("next: ${names[(c + 1) % 3]}" to 0)
             }
             val step = cycleLen * 0.94f / texts.size
             for ((i, p) in texts.withIndex()) lines.add(BootLine(c * cycleLen + (i + 1) * step, p.first, p.second))

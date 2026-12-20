@@ -27,10 +27,7 @@ object C {
     val bg = Color(0xFF000000)
     val panel = Color(0xFF000000)
     val panel2 = Color(0xFF0D0D0D)
-    val white = Color(0xFFFFFFFF)
-    val muted = Color(0xFF9A9A9A)
-    val green = Color(0xFF3DDC84)
-    val amber = Color(0xFFFFB020)
+    /** The single theme color: pure white in B&W, otherwise the chosen accent. */
     val red: Color get() = when (accentName) {
         "red" -> Color(0xFFFF2A2A)
         "purple" -> Color(0xFFB66DFF)
@@ -47,7 +44,12 @@ object C {
         "amber" -> Color(0xFF7A5200)
         else -> Color(0xFF6A6A6A)
     }
-    val purple: Color get() = if (accentName == "mono") Color(0xFFBDBDBD) else Color(0xFFB66DFF)
+    // Everything below derives from the accent so one theme change recolors the whole app.
+    val white: Color get() = red
+    val muted: Color get() = red.copy(alpha = 0.6f)
+    val green: Color get() = red
+    val amber: Color get() = red.copy(alpha = 0.85f)
+    val purple: Color get() = red
 }
 
 fun toast(ctx: Context, msg: String) { Sfx.info(); Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
@@ -58,7 +60,7 @@ fun TermuxXTheme(content: @Composable () -> Unit) {
         colorScheme = darkColorScheme(
             primary = C.red, onPrimary = Color.Black, secondary = C.purple,
             background = C.bg, onBackground = C.white, surface = C.panel, onSurface = C.white,
-            surfaceVariant = C.panel2, outline = C.redDim
+            surfaceVariant = C.panel2, onSurfaceVariant = C.muted, outline = C.redDim
         ),
         content = content
     )
