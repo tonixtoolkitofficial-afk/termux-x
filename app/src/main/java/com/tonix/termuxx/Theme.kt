@@ -67,7 +67,7 @@ fun TermuxXTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Logo(size: Dp, modifier: Modifier = Modifier, alpha: Float = 1f) {
+fun Logo(size: Dp, modifier: Modifier = Modifier, alpha: Float = 1f, tint: Color? = null) {
     val mono = C.accentName == "mono"
     val k = 1.9f
     val bw = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
@@ -76,7 +76,7 @@ fun Logo(size: Dp, modifier: Modifier = Modifier, alpha: Float = 1f) {
         .30f * k, .59f * k, .11f * k, 0f, 0f,
         0f, 0f, 0f, 1f, 0f
     )))
-    Image(painterResource(R.drawable.logo), null, modifier.size(size).alpha(alpha), colorFilter = if (mono) bw else null)
+    Image(painterResource(R.drawable.logo), null, modifier.size(size).alpha(alpha), colorFilter = if (tint != null) ColorFilter.tint(tint, BlendMode.SrcIn) else if (mono) bw else null)
 }
 
 val HudShape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)

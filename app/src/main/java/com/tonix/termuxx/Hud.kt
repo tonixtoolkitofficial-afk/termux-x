@@ -64,9 +64,15 @@ fun AppRoot(state: AppState) {
                 if (stagger) {
                     Reveal.begin()
                     revealRan = true
-                    Sfx.edexRevealStages()
-                    Reveal.run()
+                    Reveal.run { Sfx.edexRevealStages() }
                 } else revealRan = true
+            }
+        }
+        // "Preview load animation" lives here (app level) so leaving Settings can never cancel it halfway.
+        LaunchedEffect(state.revealTrigger) {
+            if (state.revealTrigger > 0 && shellReady && revealRan) {
+                Sfx.stopEdex()
+                Reveal.run { Sfx.edexRevealStages() }
             }
         }
         val hiddenBg = !booted || state.bootPreview || (shellReady && !revealRan && stagger)
@@ -133,10 +139,12 @@ fun Shell(state: AppState) {
         drawerContent = { DrawerContent(state) { scope.launch { drawer.close() } } }
     ) {
         Column(Modifier.fillMaxSize()) {
-            if (!(state.zen && screen == Screen.Terminal)) TopBar(state, screen) { scope.launch { drawer.open() } }
+            if (!(state.zen && screen == Screen.Terminal)) {
+                CompositionLocalProvider(LocalReveal provides true) { TopBar(state, screen) { scope.launch { drawer.open() } } }
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (screen) {
-                    Screen.Terminal -> TerminalScreen(state)
+                    Screen.Terminal -> CompositionLocalProvider(LocalReveal provides true) { TerminalScreen(state) }
                     Screen.Projects -> ProjectsScreen(state)
                     Screen.Editor -> EditorScreen(state)
                     Screen.Graph -> GraphScreen(state)

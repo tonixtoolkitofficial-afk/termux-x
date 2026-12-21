@@ -56,10 +56,7 @@ fun SettingsScreen(state: AppState) {
             Sect("Appearance")
             SwitchRow("Staggered terminal load animation", "eDEX-UI style opening: borders, panels, globe, icons, buttons, then text (with sound)", s.staggerLoad.value) { s.staggerLoad.set(it) }
             HudButton("Preview load animation", icon = Icons.Filled.PlayArrow) {
-                state.goRoot(Screen.Terminal)
-                Reveal.begin()
-                Sfx.edexRevealStages()
-                scope.launch { Reveal.run() }
+                state.previewReveal()
             }
             Spacer(Modifier.height(10.dp))
             SwitchRow("Classic / Normal terminal mode", "Mac-style window with red, yellow and green buttons instead of the eDEX-UI HUD", !s.edex.value) { s.edex.set(!it); Sfx.themeChange() }

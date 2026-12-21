@@ -31,18 +31,47 @@ import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.ui.geometry.Offset
 
+/** The rising terminal log, drawn in one native pass: no per-line recomposition, no jank. */
 @Composable
-private fun BootLineText(l: BootLine, col: Color) {
-    when (l.kind) {
-        1 -> Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = col, fontWeight = FontWeight.Bold)) { append("[  OK  ] ") }
-                append(l.text)
-            },
-            color = col.copy(alpha = .85f), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1
-        )
-        2 -> Text(l.text, color = col, fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        else -> Text(l.text, color = col.copy(alpha = .85f), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)
+private fun BootLog(plan: BootPlan, t: () -> Float, col: Color) {
+    val density = LocalDensity.current
+    val textPx = with(density) { 10.sp.toPx() }
+    val lineH = with(density) { 13.sp.toPx() }
+    val regular = remember(textPx) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.MONOSPACE; textSize = textPx }
+    }
+    val bold = remember(textPx) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD); textSize = textPx
+        }
+    }
+    val argb = col.toArgb()
+    val dim = (argb and 0x00FFFFFF) or (0xD9 shl 24)
+    Canvas(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp).clipToBounds()) {
+        val tt = t()
+        val shown = plan.countAt(tt)
+        if (shown == 0) return@Canvas
+        val slide = (1f - ((tt - plan.lines[shown - 1].t) / 0.09f).coerceIn(0f, 1f)) * lineH
+        val rows = (size.height / lineH).toInt() + 2
+        val from = max(0, shown - rows)
+        drawIntoCanvas { c ->
+            val nc = c.nativeCanvas
+            var y = size.height - 4f + slide
+            for (i in shown - 1 downTo from) {
+                val l = plan.lines[i]
+                when (l.kind) {
+                    1 -> {
+                        bold.color = argb
+                        nc.drawText("[  OK  ] ", 0f, y, bold)
+                        regular.color = dim
+                        nc.drawText(l.text, bold.measureText("[  OK  ] "), y, regular)
+                    }
+                    2 -> { bold.color = argb; nc.drawText(l.text, 0f, y, bold) }
+                    else -> { regular.color = dim; nc.drawText(l.text, 0f, y, regular) }
+                }
+                y -= lineH
+            }
+        }
     }
 }
 
@@ -50,25 +79,22 @@ private fun BootLineText(l: BootLine, col: Color) {
 @Composable
 private fun GlitchBrand(plan: BootPlan, t: () -> Float, gA: Color, gB: Color, col: Color, active: Boolean) {
     val content: @Composable (Color?) -> Unit = { tint ->
-        val m = if (tint != null) Modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent { drawContent(); drawRect(tint, blendMode = BlendMode.SrcIn) }
-        else Modifier
-        Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
-            Logo(120.dp)
+        val c = tint ?: col
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Logo(120.dp, tint = tint)
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.border(2.dp, col).padding(horizontal = 28.dp, vertical = 10.dp)) {
-                Text("TERMUX X", color = col, fontSize = 26.sp, fontWeight = FontWeight.Medium, letterSpacing = 6.sp)
+            Box(Modifier.border(2.dp, c).padding(horizontal = 28.dp, vertical = 10.dp)) {
+                Text("TERMUX X", color = c, fontSize = 26.sp, fontWeight = FontWeight.Medium, letterSpacing = 6.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Text("@tonix toolkit", color = col.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = 3.sp)
+            Text("@tonix toolkit", color = c.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = 3.sp)
         }
     }
     if (!active) {
         content(null)
         return
     }
-    val bands = 7
+    val bands = 6
     Box(contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer {
             val i = max(0.12f, plan.glitchAt(t()))
@@ -110,11 +136,13 @@ fun BootScreen(s: AppSettings, onDone: () -> Unit) {
     fun skip() { Sfx.stopBoot(); if (!s.staggerLoad.value) Sfx.edexReveal(); finish() }
     LaunchedEffect(plan) {
         if (s.sfxBoot.value && s.sfxStyle.value != "edex") Sfx.playBoot(plan, s.sfxVol.value / 100f)
-        val t0 = withFrameNanos { it }
-        while (true) {
+        var last = withFrameNanos { it }
+        var t = 0f
+        while (t < plan.total) {
             val now = withFrameNanos { it }
-            tSec = (now - t0) / 1_000_000_000f
-            if (tSec >= plan.total) break
+            t += ((now - last) / 1_000_000_000f).coerceAtMost(0.05f) // a slow frame slows the clip, it never skips lines
+            last = now
+            tSec = t
         }
         if (!s.staggerLoad.value) Sfx.edexReveal()
         finish()
@@ -127,25 +155,12 @@ fun BootScreen(s: AppSettings, onDone: () -> Unit) {
         if (phase == 2) Sfx.edexWelcome(plan.welcomeLen)
     }
     val tp: () -> Float = { tSec }
-    val density = LocalDensity.current
-    val lineH = with(density) { 13.sp.toPx() }
 
     // Pure black background. Only the rising terminal log lines, then the final logo.
     Box(Modifier.fillMaxSize().background(Color.Black).clickable { skip() }) {
-        if (phase == 0) {
-            val lastT = plan.lines.getOrNull(shown - 1)?.t ?: 0f
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp).clipToBounds()
-                    .graphicsLayer { translationY = (1f - ((tSec - lastT) / 0.09f).coerceIn(0f, 1f)) * lineH },
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                val from = max(0, shown - 90)
-                for (i in from until shown) BootLineText(plan.lines[i], col)
-            }
-        } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                GlitchBrand(plan, tp, gc.first, gc.second, col, phase == 1)
-            }
+        if (phase == 0) BootLog(plan, tp, col)
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            GlitchBrand(plan, tp, gc.first, gc.second, col, phase == 1)
         }
     }
 }

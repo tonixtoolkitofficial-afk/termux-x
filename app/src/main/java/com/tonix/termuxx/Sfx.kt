@@ -175,6 +175,7 @@ object Sfx {
     fun rebuild(ctx: Context) {
         val s = settings ?: return
         val style = s.sfxStyle.value
+        if (style == "edex") return
         Thread {
             try {
                 val sp = SoundPool.Builder().setMaxStreams(12).setAudioAttributes(
@@ -241,7 +242,19 @@ object Sfx {
     fun error() { if (master()) { if (isEdex()) e("error", 0.9f) else playKind("error") } }
 
     /** Settings test buttons: ignores the master switch, respects volume. */
-    fun preview(kind: String) { lastNs = System.nanoTime(); playKind(kind) }
+    fun preview(kind: String) {
+        lastNs = System.nanoTime()
+        if (isEdex()) {
+            when (kind) {
+                "key", "space", "back" -> e("stdin", 0.95f)
+                "enter" -> e("stdin", 0.95f, 0.88f)
+                "click" -> e("folder", 0.9f)
+                "toggle_on" -> e("info", 0.8f)
+                "toggle_off" -> e("folder", 0.9f, 0.9f)
+                else -> e("error", 0.9f)
+            }
+        } else playKind(kind)
+    }
 
     // ---------------------------------------------------------------- synthesis primitives
     private fun nz(i: Long): Float {

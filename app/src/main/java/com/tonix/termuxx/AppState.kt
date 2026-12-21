@@ -33,6 +33,7 @@ class AppState(val ctx: Context) {
     var aiPrompt by mutableStateOf("")
     var zen by mutableStateOf(false)
     var bootPreview by mutableStateOf(false)
+    var revealTrigger by mutableIntStateOf(0)
     var dangerLine by mutableStateOf<String?>(null)
     var dangerSession: TerminalSession? = null
     private var counter = 0
@@ -67,6 +68,11 @@ class AppState(val ctx: Context) {
         sessions.add(TerminalSession(counter, n, ctx))
         current = sessions.lastIndex
         Maintenance.run(this)
+    }
+
+    fun previewReveal() {
+        goRoot(Screen.Terminal)
+        revealTrigger++
     }
 
     fun duplicate(i: Int) { newTab(sessions[i].name + "-copy") }

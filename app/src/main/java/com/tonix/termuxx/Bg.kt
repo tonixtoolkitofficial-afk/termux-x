@@ -61,13 +61,23 @@ fun BackgroundLayer(s: AppSettings) {
 /** Layer 2: double layered orthogonal + perspective grid. */
 @Composable
 fun DualGrid(opacity: Float, animated: Boolean) {
-    val inf = rememberInfiniteTransition(label = "grid")
-    val t = inf.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "t")
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(animated) {
+        if (!animated) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        var acc = 0f
+        while (true) {
+            val now = withFrameNanos { it }
+            acc += ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+            last = now
+            if (acc >= 0.033f) { phase = (phase + acc / 7f) % 1f; acc = 0f } // 30 fps is plenty for a faint grid
+        }
+    }
     val col = C.red
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val ph = if (animated) t.value else 0f
+        val ph = if (animated) phase else 0f
         val step = 40.dp.toPx()
         var x = -ph * step
         while (x < w) { drawLine(col.copy(alpha = 0.10f * opacity), Offset(x, 0f), Offset(x, h), 1f); x += step }

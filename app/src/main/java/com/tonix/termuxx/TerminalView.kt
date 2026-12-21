@@ -1,6 +1,7 @@
 package com.tonix.termuxx
 
 import android.graphics.Typeface
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -56,22 +57,6 @@ private fun effBg(l: Emulator.Line, i: Int, base: Int): Int =
 private fun effFg(l: Emulator.Line, i: Int, base: Int): Int =
     if (isInv(l, i)) (if (l.bg[i] != 0) l.bg[i] else 0xFF000000.toInt()) else (if (l.fg[i] != 0) l.fg[i] else base)
 
-fun selectionText(emu: Emulator, a: Pair<Int, Int>, b: Pair<Int, Int>): String {
-    val fwd = a.first < b.first || (a.first == b.first && a.second <= b.second)
-    val s = if (fwd) a else b
-    val e = if (fwd) b else a
-    val sb = StringBuilder()
-    for (r in s.first..e.first) {
-        if (r < 0 || r >= emu.totalLines()) continue
-        val t = emu.lineAt(r).text()
-        val from = (if (r == s.first) s.second else 0).coerceAtLeast(0)
-        val to = (if (r == e.first) e.second + 1 else t.length).coerceIn(from, t.length)
-        if (from < t.length) sb.append(t.substring(from, to))
-        if (r != e.first) sb.append('\n')
-    }
-    return sb.toString()
-}
-
 @Composable
 fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, onTap: () -> Unit) {
     val s = state.settings
@@ -94,10 +79,12 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
     val baseArgb = textColorOf(s.textColor.value).toArgb()
     val accentArgb = C.red.toArgb()
     val mask = s.maskSecrets.value
-    val inf = rememberInfiniteTransition(label = "cursor")
-    val blink = inf.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "blink")
+    // Stepped blink (2 redraws per second) instead of a 60 fps animation that repainted all the text.
+    var cursorOn by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { while (true) { delay(530); cursorOn = !cursorOn } }
     var sel by remember { mutableStateOf<Pair<Pair<Int, Int>, Pair<Int, Int>>?>(null) }
     var box by remember { mutableStateOf(IntSize.Zero) }
+    BackHandler(enabled = sel != null) { sel = null }
 
     LaunchedEffect(box, cellW, cellH) {
         if (box.width > 0 && box.height > 0) {
@@ -108,191 +95,215 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
     }
     LaunchedEffect(session.id) { while (true) { delay(1500); session.refreshCwd() } }
 
-    Canvas(
-        modifier
-            .onSizeChanged { box = it }
-            .pointerInput(cellW, cellH, session.id) {
+    fun firstRow(): Int {
+        val e = session.emu
+        return e.totalLines() - e.rows - session.scrollOffset.coerceIn(0, e.scrollback.size)
+    }
+
+    Box(modifier.onSizeChanged { box = it }) {
+        Canvas(
+            Modifier.fillMaxSize().pointerInput(cellW, cellH, session.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val slop = viewConfiguration.touchSlop
                     var result = ""
-                    val finished = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (result.isEmpty()) {
                             val ev = awaitPointerEvent()
                             if (ev.changes.size > 1) result = "pinch"
-                            else {
-                                val ch = ev.changes[0]
-                                if (ch.changedToUp()) result = "up"
-                                else if ((ch.position - down.position).getDistance() > slop) result = "move"
-                            }
+                            else if (ev.changes.isEmpty() || !ev.changes[0].pressed) result = "up"
+                            else if ((ev.changes[0].position - down.position).getDistance() > slop) result = "move"
                         }
-                        result
                     }
                     val emu = session.emu
                     fun cellAt(p: Offset): Pair<Int, Int> {
-                        val first = emu.totalLines() - emu.rows - session.scrollOffset.coerceIn(0, emu.scrollback.size)
                         val row = (p.y / cellH).toInt().coerceIn(0, emu.rows - 1)
                         val col = (p.x / cellW).toInt().coerceIn(0, emu.cols - 1)
-                        return (first + row) to col
+                        return (firstRow() + row) to col
                     }
-                    if (finished == null) {
-                        // long press: select text
-                        if (s.haptic.value) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val a = cellAt(down.position)
-                        sel = a to a
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val ch = ev.changes[0]
-                            ch.consume()
-                            sel = a to cellAt(ch.position)
-                            if (ch.changedToUp()) break
-                        }
-                        val cur = sel
-                        if (cur != null) {
-                            val t = selectionText(emu, cur.first, cur.second)
-                            if (t.isNotEmpty()) { clip.setText(AnnotatedString(t)); toast(ctx, "Copied") }
-                        }
-                        sel = null
-                    } else if (finished == "up") {
-                        sel = null
-                        onTap()
-                    } else {
-                        // scroll / pinch / swipe
-                        var acc = 0f
-                        var totalDx = 0f
-                        var totalDy = 0f
-                        var zoomAcc = 1f
-                        var go = true
-                        while (go) {
-                            val ev = awaitPointerEvent()
-                            if (ev.changes.all { it.changedToUp() }) { go = false; continue }
-                            if (ev.changes.size > 1) {
-                                zoomAcc *= ev.calculateZoom()
-                                if (zoomAcc > 1.12f || zoomAcc < 0.89f) {
-                                    val f = (s.fontSize.value * zoomAcc).toInt().coerceIn(8, 30)
-                                    if (f != s.fontSize.value) s.fontSize.set(f)
-                                    zoomAcc = 1f
-                                }
-                                ev.changes.forEach { it.consume() }
-                            } else {
-                                val ch = ev.changes[0]
-                                val dy = ch.position.y - ch.previousPosition.y
-                                val dx = ch.position.x - ch.previousPosition.x
-                                totalDx += dx; totalDy += dy
-                                acc += dy
-                                val n = (acc / cellH).toInt()
-                                if (n != 0) {
-                                    acc -= n * cellH
-                                    if (emu.altActive) {
-                                        repeat(abs(n).coerceAtMost(5)) { session.arrow(if (n > 0) 'A' else 'B') }
-                                    } else {
-                                        session.scrollOffset = (session.scrollOffset + n).coerceIn(0, emu.scrollback.size)
-                                    }
-                                }
+                    when (result) {
+                        "" -> {
+                            // Long press: select the word under the finger, drag to extend, then offer COPY.
+                            if (s.haptic.value) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val a = cellAt(down.position)
+                            val w = wordAt(emu, a)
+                            val anchor = w?.first ?: a
+                            sel = anchor to (w?.second ?: a)
+                            var go = true
+                            while (go) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull()
+                                if (ch == null || !ch.pressed) { go = false; continue }
                                 ch.consume()
+                                sel = anchor to cellAt(ch.position)
+                            }
+                            val cur = sel
+                            if (cur == null || selectionText(emu, cur.first, cur.second).isBlank()) {
+                                sel = null
+                                toast(ctx, "Nothing to select here")
                             }
                         }
-                        if (s.swipeTabs.value && abs(totalDx) > 220f && abs(totalDx) > abs(totalDy) * 2.5f && state.sessions.size > 1) {
-                            val next = if (totalDx < 0) state.current + 1 else state.current - 1
-                            state.current = next.coerceIn(0, state.sessions.lastIndex)
+                        "up" -> {
+                            if (sel != null) sel = null else onTap()
+                        }
+                        else -> {
+                            // Scroll / pinch zoom / swipe between tabs.
+                            var acc = 0f
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var zoomAcc = 1f
+                            var go = true
+                            while (go) {
+                                val ev = awaitPointerEvent()
+                                if (ev.changes.isEmpty() || ev.changes.none { it.pressed }) { go = false; continue }
+                                if (ev.changes.size > 1) {
+                                    zoomAcc *= ev.calculateZoom()
+                                    if (zoomAcc > 1.12f || zoomAcc < 0.89f) {
+                                        val f = (s.fontSize.value * zoomAcc).toInt().coerceIn(8, 30)
+                                        if (f != s.fontSize.value) s.fontSize.set(f)
+                                        zoomAcc = 1f
+                                    }
+                                    ev.changes.forEach { it.consume() }
+                                } else {
+                                    val ch = ev.changes[0]
+                                    val dy = ch.position.y - ch.previousPosition.y
+                                    val dx = ch.position.x - ch.previousPosition.x
+                                    totalDx += dx; totalDy += dy
+                                    acc += dy
+                                    val n = (acc / cellH).toInt()
+                                    if (n != 0) {
+                                        acc -= n * cellH
+                                        if (emu.altActive) {
+                                            repeat(abs(n).coerceAtMost(5)) { session.arrow(if (n > 0) 'A' else 'B') }
+                                        } else {
+                                            session.scrollOffset = (session.scrollOffset + n).coerceIn(0, emu.scrollback.size)
+                                        }
+                                    }
+                                    ch.consume()
+                                }
+                            }
+                            if (s.swipeTabs.value && abs(totalDx) > 220f && abs(totalDx) > abs(totalDy) * 2.5f && state.sessions.size > 1) {
+                                val next = if (totalDx < 0) state.current + 1 else state.current - 1
+                                state.current = next.coerceIn(0, state.sessions.lastIndex)
+                            }
                         }
                     }
                 }
             }
-    ) {
-        val v = session.version
-        val emu = session.emu
-        val b = blink.value
-        drawIntoCanvas { canvas ->
-            val nc = canvas.nativeCanvas
-            val rows = emu.rows
-            val cols = emu.cols
-            val total = emu.totalLines()
-            val off = session.scrollOffset.coerceIn(0, emu.scrollback.size)
-            val first = total - rows - off
-            val sb = StringBuilder()
-            val selA = sel
-            for (vr in 0 until rows) {
-                val abs = first + vr
-                if (abs < 0 || abs >= total) continue
-                val line = emu.lineAt(abs)
-                val y = vr * cellH
-                var chars = line.ch
-                if (mask) {
-                    chars = line.ch.copyOf()
-                    sb.setLength(0)
-                    for (i in 0 until cols) sb.appendCodePoint(chars[i])
-                    if (sb.length == cols) {
-                        for (m in SECRET.findAll(sb.toString())) {
-                            val g = m.groups[1]
-                            val from = if (g != null) g.range.last + 1 else m.range.first
-                            for (i in from..m.range.last) if (i < cols) chars[i] = 0x2022
+        ) {
+            @Suppress("UNUSED_VARIABLE") val v = session.version
+            val emu = session.emu
+            val cursorAlpha = if (cursorOn) 1f else 0.25f
+            drawIntoCanvas { canvas ->
+                val nc = canvas.nativeCanvas
+                val rows = emu.rows
+                val cols = emu.cols
+                val total = emu.totalLines()
+                val off = session.scrollOffset.coerceIn(0, emu.scrollback.size)
+                val first = total - rows - off
+                val sb = StringBuilder()
+                val selA = sel
+                for (vr in 0 until rows) {
+                    val abs = first + vr
+                    if (abs < 0 || abs >= total) continue
+                    val line = emu.lineAt(abs)
+                    val y = vr * cellH
+                    var chars = line.ch
+                    if (mask) {
+                        chars = line.ch.copyOf()
+                        sb.setLength(0)
+                        for (i in 0 until cols) sb.appendCodePoint(chars[i])
+                        if (sb.length == cols) {
+                            for (m in SECRET.findAll(sb.toString())) {
+                                val g = m.groups[1]
+                                val from = if (g != null) g.range.last + 1 else m.range.first
+                                for (i in from..m.range.last) if (i < cols) chars[i] = 0x2022
+                            }
+                        }
+                    }
+                    var c = 0
+                    while (c < cols) {
+                        val bgc = effBg(line, c, baseArgb)
+                        if (bgc == 0) { c++; continue }
+                        var e = c + 1
+                        while (e < cols && effBg(line, e, baseArgb) == bgc) e++
+                        bgPaint.color = bgc
+                        nc.drawRect(c * cellW, y, e * cellW, y + cellH, bgPaint)
+                        c = e
+                    }
+                    c = 0
+                    while (c < cols) {
+                        val at = line.at[c].toInt()
+                        if ((at and Emulator.INVISIBLE) != 0 || chars[c] == 32) { c++; continue }
+                        val fgc = effFg(line, c, baseArgb)
+                        val bold = (at and Emulator.BOLD) != 0
+                        var e = c + 1
+                        while (e < cols) {
+                            val a2 = line.at[e].toInt()
+                            if ((a2 and Emulator.INVISIBLE) != 0) break
+                            if (effFg(line, e, baseArgb) != fgc || ((a2 and Emulator.BOLD) != 0) != bold) break
+                            e++
+                        }
+                        sb.setLength(0)
+                        for (k in c until e) sb.appendCodePoint(chars[k])
+                        val p = if (bold) boldPaint else textPaint
+                        p.color = if ((at and Emulator.DIM) != 0) (fgc and 0x00FFFFFF) or (0x99 shl 24) else fgc
+                        nc.drawText(sb.toString(), c * cellW, y + baseY, p)
+                        if ((at and Emulator.UNDERLINE) != 0) nc.drawRect(c * cellW, y + cellH - 2f, e * cellW, y + cellH - 1f, p)
+                        c = e
+                    }
+                    if (selA != null) {
+                        val fwd = selA.first.first < selA.second.first || (selA.first.first == selA.second.first && selA.first.second <= selA.second.second)
+                        val s0 = if (fwd) selA.first else selA.second
+                        val e0 = if (fwd) selA.second else selA.first
+                        if (abs >= s0.first && abs <= e0.first) {
+                            val cs = if (abs == s0.first) s0.second else 0
+                            val ce = if (abs == e0.first) e0.second + 1 else cols
+                            bgPaint.color = (accentArgb and 0x00FFFFFF) or (0x59 shl 24)
+                            nc.drawRect(cs * cellW, y, ce * cellW, y + cellH, bgPaint)
                         }
                     }
                 }
-                var c = 0
-                while (c < cols) {
-                    val bgc = effBg(line, c, baseArgb)
-                    if (bgc == 0) { c++; continue }
-                    var e = c + 1
-                    while (e < cols && effBg(line, e, baseArgb) == bgc) e++
-                    bgPaint.color = bgc
-                    nc.drawRect(c * cellW, y, e * cellW, y + cellH, bgPaint)
-                    c = e
-                }
-                c = 0
-                while (c < cols) {
-                    val at = line.at[c].toInt()
-                    if ((at and Emulator.INVISIBLE) != 0 || chars[c] == 32) { c++; continue }
-                    val fgc = effFg(line, c, baseArgb)
-                    val bold = (at and Emulator.BOLD) != 0
-                    var e = c + 1
-                    while (e < cols) {
-                        val a2 = line.at[e].toInt()
-                        if ((a2 and Emulator.INVISIBLE) != 0) break
-                        if (effFg(line, e, baseArgb) != fgc || ((a2 and Emulator.BOLD) != 0) != bold) break
-                        e++
-                    }
-                    sb.setLength(0)
-                    for (k in c until e) sb.appendCodePoint(chars[k])
-                    val p = if (bold) boldPaint else textPaint
-                    p.color = if ((at and Emulator.DIM) != 0) (fgc and 0x00FFFFFF) or (0x99 shl 24) else fgc
-                    nc.drawText(sb.toString(), c * cellW, y + baseY, p)
-                    if ((at and Emulator.UNDERLINE) != 0) nc.drawRect(c * cellW, y + cellH - 2f, e * cellW, y + cellH - 1f, p)
-                    c = e
-                }
-                if (selA != null) {
-                    val fwd = selA.first.first < selA.second.first || (selA.first.first == selA.second.first && selA.first.second <= selA.second.second)
-                    val s0 = if (fwd) selA.first else selA.second
-                    val e0 = if (fwd) selA.second else selA.first
-                    if (abs >= s0.first && abs <= e0.first) {
-                        val cs = if (abs == s0.first) s0.second else 0
-                        val ce = if (abs == e0.first) e0.second + 1 else cols
-                        bgPaint.color = 0x55FFFFFF
-                        nc.drawRect(cs * cellW, y, ce * cellW, y + cellH, bgPaint)
+                if (off == 0 && emu.cursorVisible) {
+                    val cx = emu.cx * cellW
+                    val cy = emu.cy * cellH
+                    bgPaint.color = (accentArgb and 0x00FFFFFF) or ((cursorAlpha * 220).toInt() shl 24)
+                    nc.drawRect(cx, cy, cx + cellW, cy + cellH, bgPaint)
+                    val cl = emu.screen[emu.cy]
+                    val cp = cl.ch[emu.cx.coerceIn(0, emu.cols - 1)]
+                    if (cp != 32) {
+                        textPaint.color = 0xFF000000.toInt()
+                        nc.drawText(String(Character.toChars(cp)), cx, cy + baseY, textPaint)
                     }
                 }
-            }
-            if (off == 0 && emu.cursorVisible) {
-                val cx = emu.cx * cellW
-                val cy = emu.cy * cellH
-                bgPaint.color = (accentArgb and 0x00FFFFFF) or ((b * 220).toInt() shl 24)
-                nc.drawRect(cx, cy, cx + cellW, cy + cellH, bgPaint)
-                val cl = emu.screen[emu.cy]
-                val cp = cl.ch[emu.cx.coerceIn(0, emu.cols - 1)]
-                if (cp != 32) {
-                    textPaint.color = 0xFF000000.toInt()
-                    nc.drawText(String(Character.toChars(cp)), cx, cy + baseY, textPaint)
+                if (off > 0) {
+                    bgPaint.color = 0xAA000000.toInt()
+                    nc.drawRect(0f, 0f, 150f, 34f, bgPaint)
+                    textPaint.color = accentArgb
+                    nc.drawText("SCROLL $off", 8f, 24f, textPaint)
                 }
-            }
-            if (off > 0) {
-                bgPaint.color = 0xAA000000.toInt()
-                nc.drawRect(0f, 0f, 150f, 34f, bgPaint)
-                textPaint.color = accentArgb
-                nc.drawText("SCROLL $off", 8f, 24f, textPaint)
             }
         }
-        if (v < 0) drawRect(Color.Transparent)
+        val cur = sel
+        if (cur != null) {
+            // Our own action bar: the terminal is a canvas, so the system text toolbar cannot attach to it.
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).clip(KeyShape)
+                    .background(Color(0xE6000000)).border(1.dp, C.red, KeyShape).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                KeyBtn("COPY", true) {
+                    val t = selectionText(session.emu, cur.first, cur.second)
+                    if (t.isNotEmpty()) { clip.setText(AnnotatedString(t)); toast(ctx, "Copied") } else toast(ctx, "Nothing to copy")
+                    sel = null
+                }
+                KeyBtn("ALL") {
+                    val f = firstRow()
+                    sel = (f to 0) to ((f + session.emu.rows - 1) to (session.emu.cols - 1))
+                }
+                KeyBtn("CLOSE") { sel = null }
+            }
+        }
     }
 }
 

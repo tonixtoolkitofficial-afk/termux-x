@@ -265,12 +265,24 @@ fun ClockWidget() {
 
 @Composable
 fun Globe(modifier: Modifier = Modifier) {
-    val inf = rememberInfiniteTransition(label = "globe")
-    val ang = inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(20000, easing = LinearEasing)), label = "ang")
     val col = C.red
+    var ang by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        var acc = 0f
+        while (true) {
+            val now = withFrameNanos { it }
+            acc += ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+            last = now
+            if (acc >= 0.033f) { // 30 fps keeps the rotation smooth without hogging the UI thread
+                ang = (ang + acc * (2f * PI.toFloat() / 20f)) % (2f * PI.toFloat())
+                acc = 0f
+            }
+        }
+    }
     val land = remember {
         val list = ArrayList<FloatArray>()
-        val n = 1100
+        val n = 900
         val ga = PI * (3.0 - sqrt(5.0))
         for (i in 0 until n) {
             val y = 1.0 - 2.0 * (i + 0.5) / n
@@ -280,7 +292,7 @@ fun Globe(modifier: Modifier = Modifier) {
             val v = sin(th * 2.0 + lat * 3.0) + cos(th * 3.0 - lat * 1.5) + sin(th * 5.0 + 1.0)
             if (v > 0.35) list.add(floatArrayOf((cos(th) * rr).toFloat(), y.toFloat(), (sin(th) * rr).toFloat()))
         }
-        list
+        list.toTypedArray()
     }
     val cities = remember {
         listOf(40.7 to -74.0, 51.5 to -0.1, 35.7 to 139.7, -33.9 to 151.2, 28.6 to 77.2, 9.9 to 76.3).map { (la, lo) ->
@@ -289,41 +301,16 @@ fun Globe(modifier: Modifier = Modifier) {
             floatArrayOf((cos(lat) * sin(lon)).toFloat(), sin(lat).toFloat(), (cos(lat) * cos(lon)).toFloat())
         }
     }
-    Canvas(modifier.rScale(2.4f, 0.7f)) {
-        val a = ang.value
-        val r = size.minDimension / 2f * 0.92f
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val ca = cos(a)
-        val sa = sin(a)
-        val ct = cos(0.4f)
-        val st = sin(0.4f)
-        val o = FloatArray(3)
-        fun proj(x: Float, y: Float, z: Float) {
-            val x1 = x * ca + z * sa
-            val z1 = -x * sa + z * ca
-            o[0] = cx + x1 * r
-            o[1] = cy - (y * ct - z1 * st) * r
-            o[2] = y * st + z1 * ct
-        }
-        val front = Path()
-        val back = Path()
-        fun seg(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float) {
-            proj(x0, y0, z0)
-            val ax = o[0]; val ay = o[1]; val ad = o[2]
-            proj(x1, y1, z1)
-            val p = if (ad + o[2] > 0f) front else back
-            p.moveTo(ax, ay)
-            p.lineTo(o[0], o[1])
-        }
-        val pi = PI.toFloat()
-        drawCircle(col.copy(alpha = .85f), r, Offset(cx, cy), style = Stroke(1.5f))
+    // Static geometry (rotation is applied per frame); no per-frame allocations.
+    val pi = PI.toFloat()
+    val gridA = remember {
+        val l = ArrayList<FloatArray>()
         for (m in 0 until 12) {
             val lon = m * pi / 6f
             for (k in 0 until 24) {
                 val p0 = -pi / 2f + k * pi / 24f
                 val p1 = p0 + pi / 24f
-                seg(cos(p0) * sin(lon), sin(p0), cos(p0) * cos(lon), cos(p1) * sin(lon), sin(p1), cos(p1) * cos(lon))
+                l.add(floatArrayOf(cos(p0) * sin(lon), sin(p0), cos(p0) * cos(lon), cos(p1) * sin(lon), sin(p1), cos(p1) * cos(lon)))
             }
         }
         for (deg in intArrayOf(-60, -30, 0, 30, 60)) {
@@ -331,22 +318,80 @@ fun Globe(modifier: Modifier = Modifier) {
             for (k in 0 until 48) {
                 val t0 = k * 2f * pi / 48f
                 val t1 = (k + 1) * 2f * pi / 48f
-                seg(cos(p) * sin(t0), sin(p), cos(p) * cos(t0), cos(p) * sin(t1), sin(p), cos(p) * cos(t1))
+                l.add(floatArrayOf(cos(p) * sin(t0), sin(p), cos(p) * cos(t0), cos(p) * sin(t1), sin(p), cos(p) * cos(t1)))
             }
         }
-        drawPath(back, col.copy(alpha = .10f), style = Stroke(1f))
-        drawPath(front, col.copy(alpha = .35f), style = Stroke(1f))
-        for (d in land) {
-            proj(d[0], d[1], d[2])
-            if (o[2] > 0f) drawCircle(col.copy(alpha = .95f), 1.7f, Offset(o[0], o[1]))
-            else drawCircle(col.copy(alpha = .14f), 1.1f, Offset(o[0], o[1]))
+        l.toTypedArray()
+    }
+    val front = remember { FloatArray(gridA.size * 4) }
+    val back = remember { FloatArray(gridA.size * 4) }
+    val fDots = remember { FloatArray(land.size * 2) }
+    val bDots = remember { FloatArray(land.size * 2) }
+    val line = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 1f } }
+    val dot = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND } }
+    Canvas(modifier.rScale(2.4f, 0.7f)) {
+        val a = ang
+        val r = size.minDimension / 2f * 0.92f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val ca = cos(a)
+        val sa = sin(a)
+        val ct = cos(0.4f)
+        val st = sin(0.4f)
+        var nf = 0
+        var nb = 0
+        for (g in gridA) {
+            // project both ends of the segment
+            val x0 = g[0] * ca + g[2] * sa
+            val z0 = -g[0] * sa + g[2] * ca
+            val y0 = g[1] * ct - z0 * st
+            val d0 = g[1] * st + z0 * ct
+            val x1 = g[3] * ca + g[5] * sa
+            val z1 = -g[3] * sa + g[5] * ca
+            val y1 = g[4] * ct - z1 * st
+            val d1 = g[4] * st + z1 * ct
+            val arr = if (d0 + d1 > 0f) front else back
+            val o = if (d0 + d1 > 0f) nf * 4 else nb * 4
+            arr[o] = cx + x0 * r; arr[o + 1] = cy - y0 * r; arr[o + 2] = cx + x1 * r; arr[o + 3] = cy - y1 * r
+            if (d0 + d1 > 0f) nf++ else nb++
         }
-        val pulse = ((a / (2f * pi)) * 6f) % 1f
-        for (c in cities) {
-            proj(c[0], c[1], c[2])
-            if (o[2] > 0.05f) {
-                drawCircle(C.white, 2.6f, Offset(o[0], o[1]))
-                drawCircle(col.copy(alpha = 1f - pulse), 3f + pulse * 9f, Offset(o[0], o[1]), style = Stroke(1.2f))
+        var fd = 0
+        var bd = 0
+        for (d in land) {
+            val x1 = d[0] * ca + d[2] * sa
+            val z1 = -d[0] * sa + d[2] * ca
+            val y2 = d[1] * ct - z1 * st
+            val dep = d[1] * st + z1 * ct
+            if (dep > 0f) { fDots[fd++] = cx + x1 * r; fDots[fd++] = cy - y2 * r }
+            else { bDots[bd++] = cx + x1 * r; bDots[bd++] = cy - y2 * r }
+        }
+        drawIntoCanvas { c ->
+            val nc = c.nativeCanvas
+            line.color = col.copy(alpha = .85f).toArgb(); line.strokeWidth = 1.5f
+            nc.drawCircle(cx, cy, r, line)
+            line.strokeWidth = 1f
+            line.color = col.copy(alpha = .10f).toArgb()
+            nc.drawLines(back, 0, nb * 4, line)
+            line.color = col.copy(alpha = .35f).toArgb()
+            nc.drawLines(front, 0, nf * 4, line)
+            dot.strokeWidth = 2.2f; dot.color = col.copy(alpha = .14f).toArgb()
+            nc.drawPoints(bDots, 0, bd, dot)
+            dot.strokeWidth = 3.4f; dot.color = col.copy(alpha = .95f).toArgb()
+            nc.drawPoints(fDots, 0, fd, dot)
+            val pulse = ((a / (2f * pi)) * 6f) % 1f
+            for (ci in cities) {
+                val x1 = ci[0] * ca + ci[2] * sa
+                val z1 = -ci[0] * sa + ci[2] * ca
+                val y2 = ci[1] * ct - z1 * st
+                val dep = ci[1] * st + z1 * ct
+                if (dep > 0.05f) {
+                    val px = cx + x1 * r
+                    val py = cy - y2 * r
+                    dot.strokeWidth = 5.2f; dot.color = C.white.toArgb()
+                    nc.drawPoint(px, py, dot)
+                    line.color = col.copy(alpha = 1f - pulse).toArgb(); line.strokeWidth = 1.2f
+                    nc.drawCircle(px, py, 3f + pulse * 9f, line)
+                }
             }
         }
     }
