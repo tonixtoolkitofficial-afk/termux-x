@@ -42,6 +42,7 @@ class AppState(val ctx: Context) {
         C.accentName = settings.accent.value
         Sfx.init(ctx, settings)
         AiCache.init(ctx)
+        CmdHistory.init(ctx)
         Env.repair(ctx)
         Telemetry.start(ctx)
         Storage.links(home)

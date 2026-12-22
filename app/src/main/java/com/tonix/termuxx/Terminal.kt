@@ -27,6 +27,8 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
     var altOn by mutableStateOf(false)
     val history = ArrayList<String>()
     var logging = false
+    var composer by mutableStateOf("")
+    var cwdAbs: String = ""
 
     val emu: Emulator = Emulator(24, 80) { write(it.toByteArray()) }
 
@@ -203,6 +205,7 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
         if (p <= 1) return
         try {
             val t = Os.readlink("/proc/$p/cwd")
+            cwdAbs = t
             val h = Env.home(ctx).absolutePath
             cwd = when {
                 t == h -> "~"

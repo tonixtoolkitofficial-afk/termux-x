@@ -68,6 +68,7 @@ class AppSettings(ctx: Context) {
     val keepAwake = BoolPref(sp, "keep_awake", true)
     val skipSetup = BoolPref(sp, "skip_setup", false)
     val staggerLoad = BoolPref(sp, "stagger_load", true)
+    val composerPage = BoolPref(sp, "composer_page", true)
     val aiFast = BoolPref(sp, "ai_fast", true)
     val maskSecrets = BoolPref(sp, "mask_secrets", false)
     val haptic = BoolPref(sp, "haptic", true)

@@ -60,6 +60,7 @@ fun SettingsScreen(state: AppState) {
             }
             Spacer(Modifier.height(10.dp))
             SwitchRow("Classic / Normal terminal mode", "Mac-style window with red, yellow and green buttons instead of the eDEX-UI HUD", !s.edex.value) { s.edex.set(!it); Sfx.themeChange() }
+            SwitchRow("Swipe toolbar to composer", "Slide the key toolbar past its last key for a composer with suggestions and voice. Nothing runs until you press Send.", s.composerPage.value) { s.composerPage.set(it) }
             Spacer(Modifier.height(6.dp))
             Text("Terminal theme", color = C.white)
             Spacer(Modifier.height(6.dp))
@@ -217,7 +218,7 @@ fun SettingsScreen(state: AppState) {
                 HudButton(if (s.pin.value.isEmpty()) "Set app PIN" else "Change PIN") { pinDialog = true }
                 if (s.pin.value.isNotEmpty()) HudButton("Remove PIN", accent = C.amber) { s.pin.set(""); toast(ctx, "PIN removed") }
                 HudButton("Clear terminal history", accent = C.amber) {
-                    state.sessions.forEach { it.clear(); it.history.clear() }; toast(ctx, "Terminal output and history cleared")
+                    state.sessions.forEach { it.clear(); it.history.clear() }; CmdHistory.clear(); toast(ctx, "Terminal output and history cleared")
                 }
             }
         }

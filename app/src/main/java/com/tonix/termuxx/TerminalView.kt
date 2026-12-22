@@ -1,5 +1,16 @@
 package com.tonix.termuxx
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
@@ -367,15 +378,26 @@ fun KeyBtn(label: String, active: Boolean = false, idx: Int = 0, onClick: () -> 
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun KeyBar(state: AppState, session: TerminalSession, focus: FocusRequester) {
     val clip = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     val hap = state.settings.haptic.value
+    val usePager = state.settings.composerPage.value
+    val pager = rememberPagerState(pageCount = { if (usePager) 2 else 1 })
+    val composerFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(session.id) { try { focus.requestFocus() } catch (_: Exception) {} }
+    // Typing page: the composer takes the keyboard (normal text input, so mic + suggestions are live).
+    // Back on the keys page: the terminal gets the keyboard again (password-style input, mic muted).
+    LaunchedEffect(pager.settledPage, usePager) {
+        if (!usePager) return@LaunchedEffect
+        if (pager.settledPage == 1) { delay(80); try { composerFocus.requestFocus() } catch (_: Exception) {} }
+        else { try { focus.requestFocus() } catch (_: Exception) {} }
+    }
     var n = 0
     fun tick() { if (hap) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-    Column(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 6.dp, vertical = 4.dp)) {
-        InputSink(session, focus)
+    val keyRows: @Composable () -> Unit = {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             KeyBtn("ESC", idx = n++) { tick(); session.sendRaw("\u001b") }
             KeyBtn("TAB", idx = n++) { tick(); session.sendRaw("\t") }
@@ -409,6 +431,114 @@ fun KeyBar(state: AppState, session: TerminalSession, focus: FocusRequester) {
             KeyBtn("^L", idx = n++) { session.sendRaw("\u000c") }
             KeyBtn("paste", idx = n++) { clip.getText()?.text?.let { session.paste(it) } }
             KeyBtn("copy", idx = n++) { clip.setText(AnnotatedString(session.text())) }
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 6.dp, vertical = 4.dp)) {
+        InputSink(session, focus)
+        if (usePager) {
+            HorizontalPager(
+                state = pager, beyondBoundsPageCount = 1,
+                modifier = Modifier.fillMaxWidth().height(86.dp)
+            ) { page ->
+                if (page == 0) Column { keyRows() } else ComposerPage(session, composerFocus)
+            }
+            Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                for (p in 0 until 2) {
+                    Box(Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape).background(if (pager.currentPage == p) C.red else C.muted.copy(alpha = .4f)))
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    if (pager.currentPage == 1) Icons.Filled.Mic else Icons.Filled.MicOff, "Voice input",
+                    tint = if (pager.currentPage == 1) C.red else C.muted.copy(alpha = .6f),
+                    modifier = Modifier.size(14.dp).clickable(enabled = pager.currentPage == 0) { scope.launch { pager.animateScrollToPage(1) } }
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+        } else {
+            keyRows()
+        }
+    }
+}
+
+@Composable
+private fun SugChip(g: Sug, onClick: () -> Unit) {
+    Box(
+        Modifier.height(34.dp).clip(KeyShape).border(1.dp, C.red.copy(alpha = if (g.kind == 'h') .9f else .55f), KeyShape)
+            .clickable { Sfx.key("key"); onClick() }.padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            g.label, color = if (g.kind == 'f') C.amber else C.white, fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+            maxLines = 1
+        )
+    }
+}
+
+/** Second toolbar page: compose a command, pick suggestions, speak it. Nothing runs until SEND. */
+@Composable
+private fun ComposerPage(session: TerminalSession, composerFocus: FocusRequester) {
+    val ctx = LocalContext.current
+    var tfv by remember(session.id) { mutableStateOf(TextFieldValue(session.composer, TextRange(session.composer.length))) }
+    fun setText(t: String) { tfv = TextFieldValue(t, TextRange(t.length)); session.composer = t }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (r.resultCode == Activity.RESULT_OK && !said.isNullOrBlank()) setText((tfv.text.trimEnd() + " " + said).trim())
+    }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Suggest.refreshCommandsIfStale(ctx) } }
+    val sugs by produceState(emptyList<Sug>(), tfv.text, session.cwdAbs) {
+        delay(60)
+        val cwd = if (session.cwdAbs.isNotEmpty()) File(session.cwdAbs) else null
+        val hist = CmdHistory.list.toList()
+        value = withContext(Dispatchers.Default) { Suggest.suggest(tfv.text, hist, cwd, Env.home(ctx)) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        LazyRow(
+            Modifier.fillMaxWidth().height(40.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (sugs.isEmpty()) item { Text("Type a command or a word. Suggestions appear here.", color = C.muted, fontSize = 12.sp) }
+            items(sugs.size) { i -> val g = sugs[i]; SugChip(g) { setText(Suggest.apply(tfv.text, g)) } }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(KeyShape).border(1.dp, C.red.copy(alpha = .8f), KeyShape)
+                    .clickable {
+                        Sfx.key("key")
+                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your command")
+                        try { voice.launch(i) } catch (e: Exception) { toast(ctx, "Voice input is not available on this device") }
+                    },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Mic, "Voice input", tint = C.red, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(6.dp))
+            BasicTextField(
+                value = tfv,
+                onValueChange = { tfv = it; session.composer = it.text },
+                modifier = Modifier.weight(1f).height(42.dp).clip(KeyShape).border(1.dp, C.red.copy(alpha = .6f), KeyShape)
+                    .padding(horizontal = 10.dp).focusRequester(composerFocus),
+                textStyle = TextStyle(color = C.white, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                cursorBrush = SolidColor(C.red), singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None, autoCorrect = true,
+                    keyboardType = KeyboardType.Text, imeAction = ImeAction.Done
+                ),
+                // Enter / confirm only accepts the top suggestion into the composer. It never sends.
+                keyboardActions = KeyboardActions(onDone = { sugs.firstOrNull()?.let { setText(Suggest.apply(tfv.text, it)) } }),
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                        if (tfv.text.isEmpty()) Text("Compose a command. Nothing runs until SEND.", color = C.muted, fontSize = 12.sp, maxLines = 1)
+                        inner()
+                    }
+                }
+            )
+            Spacer(Modifier.width(6.dp))
+            KeyBtn("SEND", true) {
+                val t = tfv.text.trim()
+                if (t.isNotEmpty()) { CmdHistory.add(t); session.send(t); setText("") }
+            }
         }
     }
 }
