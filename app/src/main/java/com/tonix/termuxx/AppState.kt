@@ -32,6 +32,7 @@ class AppState(val ctx: Context) {
     var hosts by mutableStateOf<List<Host>>(emptyList())
     var aiPrompt by mutableStateOf("")
     var zen by mutableStateOf(false)
+    var fullscreen by mutableStateOf(false)
     var bootPreview by mutableStateOf(false)
     var revealTrigger by mutableIntStateOf(0)
     var dangerLine by mutableStateOf<String?>(null)

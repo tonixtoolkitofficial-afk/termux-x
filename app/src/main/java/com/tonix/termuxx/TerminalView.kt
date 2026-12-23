@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.ceil
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -94,6 +95,10 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
     var cursorOn by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { while (true) { delay(530); cursorOn = !cursorOn } }
     var sel by remember { mutableStateOf<Pair<Pair<Int, Int>, Pair<Int, Int>>?>(null) }
+    // While pinching, only the picture is scaled (GPU); the real font size is applied once, on release.
+    var pinchScale by remember { mutableFloatStateOf(1f) }
+    val curW by rememberUpdatedState(cellW)
+    val curH by rememberUpdatedState(cellH)
     var box by remember { mutableStateOf(IntSize.Zero) }
     BackHandler(enabled = sel != null) { sel = null }
 
@@ -113,9 +118,10 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
 
     Box(modifier.onSizeChanged { box = it }) {
         Canvas(
-            Modifier.fillMaxSize().pointerInput(cellW, cellH, session.id) {
+            Modifier.fillMaxSize().pointerInput(session.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (pinchScale != 1f) pinchScale = 1f
                     val slop = viewConfiguration.touchSlop
                     var result = ""
                     withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -128,8 +134,8 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                     }
                     val emu = session.emu
                     fun cellAt(p: Offset): Pair<Int, Int> {
-                        val row = (p.y / cellH).toInt().coerceIn(0, emu.rows - 1)
-                        val col = (p.x / cellW).toInt().coerceIn(0, emu.cols - 1)
+                        val row = (p.y / curH).toInt().coerceIn(0, emu.rows - 1)
+                        val col = (p.x / curW).toInt().coerceIn(0, emu.cols - 1)
                         return (firstRow() + row) to col
                     }
                     when (result) {
@@ -163,17 +169,17 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                             var totalDx = 0f
                             var totalDy = 0f
                             var zoomAcc = 1f
+                            var pinching = false
                             var go = true
                             while (go) {
                                 val ev = awaitPointerEvent()
                                 if (ev.changes.isEmpty() || ev.changes.none { it.pressed }) { go = false; continue }
                                 if (ev.changes.size > 1) {
-                                    zoomAcc *= ev.calculateZoom()
-                                    if (zoomAcc > 1.12f || zoomAcc < 0.89f) {
-                                        val f = (s.fontSize.value * zoomAcc).toInt().coerceIn(8, 30)
-                                        if (f != s.fontSize.value) s.fontSize.set(f)
-                                        zoomAcc = 1f
-                                    }
+                                    val z = ev.calculateZoom()
+                                    if (z.isFinite() && z > 0f) zoomAcc *= z
+                                    val fs0 = s.fontSize.value.coerceAtLeast(1)
+                                    pinchScale = (fs0 * zoomAcc).coerceIn(8f, 30f) / fs0
+                                    pinching = true
                                     ev.changes.forEach { it.consume() }
                                 } else {
                                     val ch = ev.changes[0]
@@ -181,9 +187,9 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                                     val dx = ch.position.x - ch.previousPosition.x
                                     totalDx += dx; totalDy += dy
                                     acc += dy
-                                    val n = (acc / cellH).toInt()
+                                    val n = (acc / curH).toInt()
                                     if (n != 0) {
-                                        acc -= n * cellH
+                                        acc -= n * curH
                                         if (emu.altActive) {
                                             repeat(abs(n).coerceAtMost(5)) { session.arrow(if (n > 0) 'A' else 'B') }
                                         } else {
@@ -193,6 +199,12 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                                     ch.consume()
                                 }
                             }
+                            if (pinching) {
+                                val f = (s.fontSize.value * pinchScale).roundToInt().coerceIn(8, 30)
+                                pinchScale = 1f
+                                sel = null
+                                if (f != s.fontSize.value) s.fontSize.set(f)
+                            }
                             if (s.swipeTabs.value && abs(totalDx) > 220f && abs(totalDx) > abs(totalDy) * 2.5f && state.sessions.size > 1) {
                                 val next = if (totalDx < 0) state.current + 1 else state.current - 1
                                 state.current = next.coerceIn(0, state.sessions.lastIndex)
@@ -200,6 +212,10 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                         }
                     }
                 }
+            }.graphicsLayer {
+                scaleX = pinchScale
+                scaleY = pinchScale
+                transformOrigin = TransformOrigin(0f, 0f)
             }
         ) {
             @Suppress("UNUSED_VARIABLE") val v = session.version
@@ -218,6 +234,7 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                     val abs = first + vr
                     if (abs < 0 || abs >= total) continue
                     val line = emu.lineAt(abs)
+                    val cols = minOf(emu.cols, line.cols) // old scrollback lines can be narrower or wider than the screen
                     val y = vr * cellH
                     var chars = line.ch
                     if (mask) {

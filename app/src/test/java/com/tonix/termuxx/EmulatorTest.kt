@@ -68,4 +68,24 @@ class EmulatorTest {
         assertTrue(e.fullText().contains("three"))
         assertEquals(3, e.rows)
     }
+
+    @Test fun zoomResizeNeverBreaksAndScrollbackKeepsItsOwnWidth() {
+        val e = Emulator(10, 40)
+        val r = java.util.Random(7)
+        for (round in 0 until 200) {
+            e.feed("line $round with some text to fill the row and wrap around the screen a bit\r\n")
+            if (round % 3 == 0) e.resize(5 + r.nextInt(40), 10 + r.nextInt(120)) // pinch zoom in and out
+            assertTrue(e.cx in 0 until e.cols)
+            assertTrue(e.cy in 0 until e.rows)
+            assertEquals(e.rows, e.screen.size)
+            for (abs in 0 until e.totalLines()) {
+                val l = e.lineAt(abs)
+                val n = minOf(e.cols, l.cols) // the renderer must bound by the line's own width
+                for (c in 0 until n) l.ch[c]
+            }
+        }
+        // content typed after a resize still lands on screen
+        e.feed("done")
+        assertTrue(e.fullText().contains("done"))
+    }
 }

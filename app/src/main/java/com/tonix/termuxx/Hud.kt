@@ -1,6 +1,9 @@
 package com.tonix.termuxx
 
 import android.app.Activity
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -79,7 +82,7 @@ fun AppRoot(state: AppState) {
         if (!hiddenBg) {
             Box(Modifier.fillMaxSize().rAlpha(0.3f, 0.9f)) {
                 BackgroundLayer(state.settings)
-                if (state.settings.edex.value && state.settings.grid.value) {
+                if (state.settings.edex.value && state.settings.grid.value && !state.fullscreen) {
                     DualGrid(state.settings.gridOpacity.value / 100f, state.settings.gridAnim.value)
                 }
             }
@@ -122,9 +125,27 @@ fun Shell(state: AppState) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val screen = state.stack.last()
+    val immersive = state.fullscreen && screen == Screen.Terminal
+    val hostCtx = LocalContext.current
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) Sfx.nav() }
-    BackHandler(enabled = drawer.isOpen || state.stack.size > 1) {
-        if (drawer.isOpen) scope.launch { drawer.close() } else state.back()
+    // True full screen (like Termux): status bar + navigation bar hidden, swipe from the edge shows them briefly.
+    LaunchedEffect(immersive) {
+        val w = (hostCtx as? Activity)?.window ?: return@LaunchedEffect
+        val c = WindowCompat.getInsetsController(w, w.decorView)
+        if (immersive) {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        } else c.show(WindowInsetsCompat.Type.systemBars())
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val w = (hostCtx as? Activity)?.window
+            if (w != null) WindowCompat.getInsetsController(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    BackHandler(enabled = immersive || drawer.isOpen || state.stack.size > 1) {
+        if (immersive) state.fullscreen = false
+        else if (drawer.isOpen) scope.launch { drawer.close() } else state.back()
     }
     val dl = state.dangerLine
     if (dl != null) {
@@ -136,10 +157,11 @@ fun Shell(state: AppState) {
     }
     ModalNavigationDrawer(
         drawerState = drawer,
+        gesturesEnabled = !immersive,
         drawerContent = { DrawerContent(state) { scope.launch { drawer.close() } } }
     ) {
         Column(Modifier.fillMaxSize()) {
-            if (!(state.zen && screen == Screen.Terminal)) {
+            if (!immersive && !(state.zen && screen == Screen.Terminal)) {
                 CompositionLocalProvider(LocalReveal provides true) { TopBar(state, screen) { scope.launch { drawer.open() } } }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -153,6 +175,13 @@ fun Shell(state: AppState) {
                     Screen.Tools -> ToolsScreen(state)
                     Screen.Settings -> SettingsScreen(state)
                     Screen.About -> AboutScreen()
+                }
+                if (immersive) {
+                    // The only thing left on screen besides the terminal and the key toolbar: a small exit button.
+                    IconButton(
+                        onClick = { state.fullscreen = false },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp).graphicsLayer { alpha = 0.45f }
+                    ) { Icon(Icons.Filled.FullscreenExit, "Exit full screen", tint = C.white, modifier = Modifier.size(20.dp)) }
                 }
             }
         }
@@ -179,7 +208,12 @@ fun TopBar(state: AppState, screen: Screen, openMenu: () -> Unit) {
                 color = accent, fontSize = 10.sp, letterSpacing = 2.sp
             )
         }
-        Text(state.maintenance, color = C.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp).rAlpha(2.9f, 0.6f))
+        Text(state.maintenance, color = C.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 4.dp).rAlpha(2.9f, 0.6f))
+        if (screen == Screen.Terminal) {
+            IconButton(onClick = { state.fullscreen = true }, modifier = Modifier.size(34.dp).rAlpha(2.4f, 0.5f)) {
+                Icon(Icons.Filled.Fullscreen, "Full screen", tint = C.white, modifier = Modifier.size(20.dp))
+            }
+        }
     }
     Box(
         Modifier.fillMaxWidth().height(1.dp).drawBehind {

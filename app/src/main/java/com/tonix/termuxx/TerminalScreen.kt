@@ -141,12 +141,14 @@ fun TermPane(state: AppState, session: TerminalSession?, storageOk: Boolean, mod
         try { focus.requestFocus() } catch (_: Exception) {}
         kb?.show()
     }
+    val fs = state.fullscreen
     Column(modifier) {
-        if (!storageOk) StorageBanner()
-        if (!state.zen) TabBar(state)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        if (!storageOk && !fs) StorageBanner()
+        if (!state.zen && !fs) TabBar(state)
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (fs) 0.dp else 8.dp, vertical = if (fs) 0.dp else 4.dp)) {
             if (session != null) {
-                if (s.edex.value) EdexFrame { TerminalView(state, session, Modifier.fillMaxSize().rAlpha(2.9f, 0.7f), tap) }
+                if (fs) TerminalView(state, session, Modifier.fillMaxSize(), tap)
+                else if (s.edex.value) EdexFrame { TerminalView(state, session, Modifier.fillMaxSize().rAlpha(2.9f, 0.7f), tap) }
                 else MacWindow(state, session) { TerminalView(state, session, Modifier.fillMaxSize().rAlpha(2.9f, 0.7f), tap) }
             }
         }
@@ -193,7 +195,7 @@ fun TerminalScreen(state: AppState) {
     val s = state.settings
     val edex = s.edex.value
     val session = state.sessions.getOrNull(state.current)
-    val panelOn = edex && !state.zen && s.hudOpen.value
+    val panelOn = edex && !state.zen && !state.fullscreen && s.hudOpen.value
     val stats by rememberStats(panelOn && (s.telemetry.value || s.wNet.value))
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     val storageOk by produceState(Storage.granted(ctx)) {
@@ -202,7 +204,7 @@ fun TerminalScreen(state: AppState) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         val sideW = maxWidth * 0.36f
-        val showPanel = edex && !state.zen && imeBottom == 0
+        val showPanel = edex && !state.zen && !state.fullscreen && imeBottom == 0
         if (landscape && showPanel && s.hudOpen.value) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(sideW).fillMaxHeight().verticalScroll(rememberScrollState())) {
