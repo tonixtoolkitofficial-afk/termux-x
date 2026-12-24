@@ -58,7 +58,7 @@ class SessionService : Service() {
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "termuxx:sessions").also { it.setReferenceCounted(false); it.acquire() }
         } else if (!keep) { releaseWake() }
         handler.removeCallbacks(tick)
-        handler.postDelayed(tick, 60 * 1000L)
+        handler.postDelayed(tick, 3 * 60 * 1000L)
         Thread { Env.repair(this) }.start()
         return START_STICKY
     }

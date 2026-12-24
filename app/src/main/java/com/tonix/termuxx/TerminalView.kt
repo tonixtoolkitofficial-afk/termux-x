@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -97,6 +98,7 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
     var sel by remember { mutableStateOf<Pair<Pair<Int, Int>, Pair<Int, Int>>?>(null) }
     // While pinching, only the picture is scaled (GPU); the real font size is applied once, on release.
     var pinchScale by remember { mutableFloatStateOf(1f) }
+    val scope = rememberCoroutineScope()
     val curW by rememberUpdatedState(cellW)
     val curH by rememberUpdatedState(cellH)
     var box by remember { mutableStateOf(IntSize.Zero) }
@@ -116,9 +118,9 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
         return e.totalLines() - e.rows - session.scrollOffset.coerceIn(0, e.scrollback.size)
     }
 
-    Box(modifier.onSizeChanged { box = it }) {
+    Box(modifier.padding(horizontal = 6.dp).onSizeChanged { box = it }) {
         Canvas(
-            Modifier.fillMaxSize().pointerInput(session.id) {
+            Modifier.fillMaxSize().systemGestureExclusion().pointerInput(session.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (pinchScale != 1f) pinchScale = 1f
@@ -141,23 +143,33 @@ fun TerminalView(state: AppState, session: TerminalSession, modifier: Modifier, 
                     when (result) {
                         "" -> {
                             // Long press: select the word under the finger, drag to extend, then offer COPY.
-                            if (s.haptic.value) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val a = cellAt(down.position)
-                            val w = wordAt(emu, a)
-                            val anchor = w?.first ?: a
-                            sel = anchor to (w?.second ?: a)
-                            var go = true
-                            while (go) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull()
-                                if (ch == null || !ch.pressed) { go = false; continue }
-                                ch.consume()
-                                sel = anchor to cellAt(ch.position)
-                            }
-                            val cur = sel
-                            if (cur == null || selectionText(emu, cur.first, cur.second).isBlank()) {
+                            // Guarded: an edge swipe (system back gesture) or any error here must never navigate or crash.
+                            state.guardBack = true
+                            try {
+                                if (s.haptic.value) try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Throwable) {}
+                                val a = cellAt(down.position)
+                                val w = wordAt(emu, a)
+                                val anchor = w?.first ?: a
+                                sel = anchor to (w?.second ?: a)
+                                var go = true
+                                while (go) {
+                                    val ev = awaitPointerEvent()
+                                    val ch = ev.changes.firstOrNull()
+                                    if (ch == null || !ch.pressed) { go = false; continue }
+                                    ch.consume()
+                                    sel = anchor to cellAt(ch.position)
+                                }
+                                val cur = sel
+                                if (cur == null || selectionText(emu, cur.first, cur.second).isBlank()) {
+                                    sel = null
+                                    toast(ctx, "Nothing to select here")
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
                                 sel = null
-                                toast(ctx, "Nothing to select here")
+                            } finally {
+                                scope.launch { delay(900); state.guardBack = false }
                             }
                         }
                         "up" -> {
@@ -441,6 +453,7 @@ fun KeyBar(state: AppState, session: TerminalSession, focus: FocusRequester) {
             KeyBtn("cd ~", idx = n++) { session.send("cd ~") }
             KeyBtn("pwd", idx = n++) { session.send("pwd") }
             KeyBtn("storage", idx = n++) { session.send("cd ~/storage/shared") }
+            KeyBtn("downloads", idx = n++) { session.send("cd /sdcard/Download") }
             KeyBtn("pkg up", idx = n++) { session.send("pkg update") }
             KeyBtn("clear", idx = n++) { session.clear() }
             KeyBtn("^D", idx = n++) { session.eof() }
@@ -481,7 +494,7 @@ fun KeyBar(state: AppState, session: TerminalSession, focus: FocusRequester) {
 @Composable
 private fun SugChip(g: Sug, onClick: () -> Unit) {
     Box(
-        Modifier.height(34.dp).clip(KeyShape).border(1.dp, C.red.copy(alpha = if (g.kind == 'h') .9f else .55f), KeyShape)
+        Modifier.height(34.dp).clip(KeyShape).border(1.dp, C.red.copy(alpha = if (g.kind == 'h' || g.kind == 'j') .9f else .55f), KeyShape)
             .clickable { Sfx.key("key"); onClick() }.padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {

@@ -153,6 +153,11 @@ object Suggest {
             }
     }
 
+    const val DOWNLOADS_CMD = "cd /sdcard/Download"
+
+    private fun isDownloadsKeyword(t: String): Boolean =
+        t == "dl" || (t.length >= 3 && ("downloads".startsWith(t) || "download".startsWith(t)))
+
     fun suggest(text: String, history: List<String>, cwd: File?, home: File?, limit: Int = 10): List<Sug> {
         val out = LinkedHashMap<String, Sug>()
         fun add(s: Sug) { out.putIfAbsent(s.kind + s.label, s) }
@@ -167,6 +172,11 @@ object Suggest {
         val first = toks.first()
         val lc = cur.lowercase()
         val typed = text.trimStart().lowercase()
+        // Dedicated jump: dl / downloads / cd dow...  ->  cd /sdcard/Download
+        val tl = text.trim().lowercase()
+        val cdDl = toks.size == 2 && toks[0].lowercase() == "cd" && toks[1].length >= 2 &&
+            ("downloads".startsWith(toks[1].lowercase()) || "download".startsWith(toks[1].lowercase()))
+        if (isDownloadsKeyword(tl) || cdDl) add(Sug(DOWNLOADS_CMD, DOWNLOADS_CMD, true, 'j'))
         history.asReversed().distinct()
             .filter { it.lowercase().startsWith(typed) && it.length > text.trim().length }
             .take(3).forEach { add(Sug(it, it, true, 'h')) }

@@ -143,8 +143,9 @@ fun Shell(state: AppState) {
             if (w != null) WindowCompat.getInsetsController(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
         }
     }
-    BackHandler(enabled = immersive || drawer.isOpen || state.stack.size > 1) {
-        if (immersive) state.fullscreen = false
+    BackHandler(enabled = state.guardBack || immersive || drawer.isOpen || state.stack.size > 1) {
+        if (state.guardBack) { /* an edge swipe during a long press must not navigate back or leave the app */ }
+        else if (immersive) state.fullscreen = false
         else if (drawer.isOpen) scope.launch { drawer.close() } else state.back()
     }
     val dl = state.dangerLine

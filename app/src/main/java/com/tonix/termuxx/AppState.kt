@@ -33,6 +33,7 @@ class AppState(val ctx: Context) {
     var aiPrompt by mutableStateOf("")
     var zen by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    var guardBack by mutableStateOf(false)
     var bootPreview by mutableStateOf(false)
     var revealTrigger by mutableIntStateOf(0)
     var dangerLine by mutableStateOf<String?>(null)
@@ -56,7 +57,7 @@ class AppState(val ctx: Context) {
     }
 
     fun restartAll() {
-        sessions.toList().forEach { it.close() }
+        sessions.toList().forEach { it.dispose() }
         sessions.clear()
         current = 0
         Env.repair(ctx)
@@ -80,7 +81,7 @@ class AppState(val ctx: Context) {
     fun duplicate(i: Int) { newTab(sessions[i].name + "-copy") }
 
     fun closeTab(i: Int) {
-        sessions[i].close()
+        sessions[i].dispose()
         sessions.removeAt(i)
         if (sessions.isEmpty()) newTab() else current = current.coerceIn(0, sessions.lastIndex)
     }

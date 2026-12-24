@@ -115,6 +115,23 @@ object Env {
         } catch (_: Exception) {}
     }
 
+    /** Keywords `dl` and `downloads` jump straight to /sdcard/Download. Managed block, the rest of ~/.bashrc is untouched. */
+    fun installBashrc(ctx: Context) {
+        if (!hasBootstrap(ctx)) return
+        try {
+            val f = File(home(ctx), ".bashrc")
+            val start = "# >>> termux-x >>>"
+            val end = "# <<< termux-x <<<"
+            val block = start + "\nalias dl='cd /sdcard/Download'\nalias downloads='cd /sdcard/Download'\n" + end + "\n"
+            val cur = if (f.exists()) f.readText() else ""
+            val i = cur.indexOf(start)
+            val j = cur.indexOf(end)
+            val next = if (i >= 0 && j > i) cur.substring(0, i) + block + cur.substring(j + end.length).trimStart('\n')
+            else cur + (if (cur.isNotEmpty() && !cur.endsWith("\n")) "\n" else "") + block
+            if (next != cur) f.writeText(next)
+        } catch (_: Exception) {}
+    }
+
     fun apply(pb: ProcessBuilder, ctx: Context, extra: Map<String, String> = emptyMap()) {
         val env = pb.environment()
         env.clear()

@@ -21,6 +21,13 @@ object Maintenance {
             state.maintenance = "PKG: fresh"
             return
         }
+        if (!force) {
+            // Do not slow the phone down: skip the automatic run on a low, unplugged battery.
+            val bi = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val lvl = bi?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) ?: 100
+            val plugged = (bi?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            if (lvl < 20 && !plugged) { state.maintenance = "PKG: battery low, skipped"; return }
+        }
         if (!busy.compareAndSet(false, true)) return
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
@@ -32,11 +39,16 @@ object Maintenance {
         }
         state.maintenance = "PKG: updating..."
         Thread {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val log = File(ctx.filesDir, "logs/maintenance.log").also { it.parentFile?.mkdirs() }
             var code = -1
             val result = try {
                 Env.repair(ctx)
-                val pb = ProcessBuilder(File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", "pkg update -y && pkg upgrade -y")
+                val bash = File(Env.prefix(ctx), "bin/bash").absolutePath
+                val nice = File(Env.prefix(ctx), "bin/nice")
+                val script = "pkg update -y && pkg upgrade -y"
+                val cmd = if (nice.exists()) listOf(nice.absolutePath, "-n", "10", bash, "-c", script) else listOf(bash, "-c", script)
+                val pb = ProcessBuilder(cmd)
                 Env.apply(pb, ctx, mapOf("DEBIAN_FRONTEND" to "noninteractive"))
                 pb.redirectErrorStream(true)
                 val p = pb.start()

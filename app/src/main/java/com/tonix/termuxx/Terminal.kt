@@ -54,6 +54,7 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
             home.mkdirs()
             File(Env.prefix(ctx), "tmp").mkdirs()
             Env.installHelpers(ctx)
+            Env.installBashrc(ctx)
             val pidOut = IntArray(1)
             val f = Pty.openPty(cmd, home.absolutePath, args, Env.build(ctx), pidOut, emu.rows, emu.cols)
             if (f < 0) { info("[error] cannot open a pseudo terminal"); return }
@@ -63,29 +64,59 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
             running = true
             val myPid = pid
             val ins = FileInputStream(p.fileDescriptor)
+            q.clear()
             Thread {
                 val buf = ByteArray(8192)
                 try {
                     while (true) {
                         val n = ins.read(buf)
                         if (n < 0) break
-                        val c = buf.copyOf(n)
-                        main.post { onData(c) }
+                        q.put(buf.copyOf(n)) // blocks when the UI is behind: the shell is paused instead of memory growing
+                        scheduleDrain()
                     }
                 } catch (_: Exception) {}
                 val code = Pty.waitFor(myPid)
-                main.post {
-                    if (pid == myPid) {
-                        running = false
-                        info("[process exited with code $code - press ENTER to restart]")
-                    }
-                }
+                exitInfo = myPid to code
+                try { q.put(EOF) } catch (_: Exception) {}
+                scheduleDrain()
             }.start()
         } catch (e: Throwable) {
             running = false
             info("[error] ${e.message}")
         }
     }
+
+    // ---- output pipeline: reader thread -> bounded queue -> UI thread, a few KB per turn so touches and frames never starve
+    private val q = java.util.concurrent.LinkedBlockingQueue<ByteArray>(96)
+    private val draining = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var exitInfo: Pair<Int, Int>? = null
+    private val EOF = ByteArray(0)
+    private val drain = Runnable {
+        var budget = 96 * 1024
+        var changed = false
+        while (budget > 0) {
+            val c = q.poll() ?: break
+            if (c === EOF) {
+                val e = exitInfo
+                if (e != null && pid == e.first) {
+                    running = false
+                    info("[process exited with code ${e.second} - press ENTER to restart]")
+                }
+                changed = true
+            } else {
+                try { onData(c) } catch (_: Throwable) {}
+                budget -= c.size
+                changed = true
+            }
+        }
+        if (changed) version++
+        if (q.isEmpty()) {
+            draining.set(false)
+            if (q.isNotEmpty()) scheduleDrain()
+        } else main.post(this.drainSelf())
+    }
+    private fun drainSelf(): Runnable = drain
+    private fun scheduleDrain() { if (draining.compareAndSet(false, true)) main.post(drain) }
 
     private fun onData(b: ByteArray) {
         emu.feed(b, b.size)
@@ -99,7 +130,6 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
                 logOut?.write(ansi.replace(String(b, Charsets.UTF_8), "").replace("\r", "").toByteArray())
             } catch (_: Exception) {}
         } else if (logOut != null) { try { logOut?.close() } catch (_: Exception) {}; logOut = null }
-        version++
     }
 
     fun write(b: ByteArray) {
@@ -187,6 +217,15 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
     }
 
     fun info(s: String) { emu.feed("\r\n$s\r\n"); version++ }
+
+    /** Called when a tab is closed for good: also frees the writer thread and the log file. */
+    fun dispose() {
+        close()
+        try { writer.shutdownNow() } catch (_: Exception) {}
+        try { logOut?.close() } catch (_: Exception) {}
+        logOut = null
+        q.clear()
+    }
 
     fun restart() {
         close()

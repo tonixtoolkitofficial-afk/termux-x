@@ -47,4 +47,11 @@ class SuggestTest {
         assertEquals("cd ~/downloads/", Suggest.apply("cd ~/dow", Sug("~/downloads/", "~/downloads/", false, 'p')))
         assertEquals("ls -la", Suggest.apply("l", Sug("ls -la", "ls -la", true, 'h')))
     }
+
+    @Test fun downloadsKeywordJumpsToSdcardDownload() {
+        for (q in listOf("dl", "downl", "downloads", "cd dow", "cd Down")) {
+            assertTrue("jump for '$q'", labels(q).contains("cd /sdcard/Download"))
+        }
+        assertEquals("cd /sdcard/Download", Suggest.apply("dl", Sug("cd /sdcard/Download", "cd /sdcard/Download", true, 'j')))
+    }
 }
