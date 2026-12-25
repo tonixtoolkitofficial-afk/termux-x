@@ -41,6 +41,36 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
     private val writer = Executors.newSingleThreadExecutor()
     private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]|\u001B\\][^\u0007]*\u0007")
 
+    // ---- output pipeline: reader thread -> bounded queue -> UI thread, a few KB per turn so touches and frames never starve
+    private val q = java.util.concurrent.LinkedBlockingQueue<ByteArray>(96)
+    private val draining = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var exitInfo: Pair<Int, Int>? = null
+    private val EOF = ByteArray(0)
+    private val drain = Runnable {
+        var budget = 96 * 1024
+        var changed = false
+        while (budget > 0) {
+            val c = q.poll() ?: break
+            if (c === EOF) {
+                val e = exitInfo
+                if (e != null && pid == e.first) {
+                    running = false
+                    info("[process exited with code ${e.second} - press ENTER to restart]")
+                }
+                changed = true
+            } else {
+                try { onData(c) } catch (_: Throwable) {}
+                budget -= c.size
+                changed = true
+            }
+        }
+        if (changed) version++
+        if (q.isEmpty()) {
+            draining.set(false)
+            if (q.isNotEmpty()) scheduleDrain()
+        } else main.post(this.drainSelf())
+    }
+
     init {
         logging = Holder.state?.settings?.logSessions?.value == true
         emu.onOsc = { s -> if (s == "777;txx;storage") Holder.requestStorage?.invoke() }
@@ -86,35 +116,6 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
         }
     }
 
-    // ---- output pipeline: reader thread -> bounded queue -> UI thread, a few KB per turn so touches and frames never starve
-    private val q = java.util.concurrent.LinkedBlockingQueue<ByteArray>(96)
-    private val draining = java.util.concurrent.atomic.AtomicBoolean(false)
-    @Volatile private var exitInfo: Pair<Int, Int>? = null
-    private val EOF = ByteArray(0)
-    private val drain = Runnable {
-        var budget = 96 * 1024
-        var changed = false
-        while (budget > 0) {
-            val c = q.poll() ?: break
-            if (c === EOF) {
-                val e = exitInfo
-                if (e != null && pid == e.first) {
-                    running = false
-                    info("[process exited with code ${e.second} - press ENTER to restart]")
-                }
-                changed = true
-            } else {
-                try { onData(c) } catch (_: Throwable) {}
-                budget -= c.size
-                changed = true
-            }
-        }
-        if (changed) version++
-        if (q.isEmpty()) {
-            draining.set(false)
-            if (q.isNotEmpty()) scheduleDrain()
-        } else main.post(this.drainSelf())
-    }
     private fun drainSelf(): Runnable = drain
     private fun scheduleDrain() { if (draining.compareAndSet(false, true)) main.post(drain) }
 
