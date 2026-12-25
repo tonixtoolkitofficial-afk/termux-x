@@ -156,6 +156,7 @@ fun Shell(state: AppState) {
             state.dangerLine = null; state.dangerSession?.sendRaw("\u0015")
         })
     }
+    IncomingDialog(state)
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = !immersive,

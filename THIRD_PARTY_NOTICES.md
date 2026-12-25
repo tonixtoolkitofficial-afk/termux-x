@@ -10,3 +10,5 @@ If you distribute this app, its source must be made available under GPL-3.0 comp
 The terminal environment is the official Termux bootstrap (downloaded on first launch from
 https://github.com/termux/termux-packages). Termux and its packages are licensed under
 GPL-3.0 and other free-software licenses, see https://termux.dev.
+
+- Brand icons: Font Awesome Free (CC BY 4.0), via compose-icons (MIT). Brand marks belong to their owners.

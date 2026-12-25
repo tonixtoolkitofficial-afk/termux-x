@@ -1,5 +1,14 @@
 package com.tonix.termuxx
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.runtime.saveable.rememberSaveable
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Brands
+import compose.icons.fontawesomeicons.brands.Github
+import compose.icons.fontawesomeicons.brands.Instagram
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -31,6 +40,54 @@ private fun Block(title: String, body: String) {
     }
 }
 
+private const val GITHUB_URL = "https://github.com/tonixtoolkitofficial-afk"
+private const val INSTAGRAM_URL = "https://www.instagram.com/farispachu10._?bqrl=dDFpczdibndreXg5"
+private const val BUG_EMAIL = "tonixtoolkitofficial@gmail.com"
+private const val BUG_SUBJECT = "Termux X Bug Report"
+
+private fun open(ctx: Context, intent: Intent, failure: String) {
+    try { ctx.startActivity(intent) } catch (_: Exception) { Toast.makeText(ctx, failure, Toast.LENGTH_LONG).show() }
+}
+
+private fun openLink(ctx: Context, url: String) =
+    open(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link")
+
+/** Opens the email app with everything filled in; the user reviews and sends it there. */
+private fun sendBugReport(ctx: Context, body: String) {
+    val uri = Uri.parse("mailto:$BUG_EMAIL?subject=${Uri.encode(BUG_SUBJECT)}&body=${Uri.encode(body)}")
+    val intent = Intent(Intent.ACTION_SENDTO, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, BUG_SUBJECT)
+        .putExtra(Intent.EXTRA_TEXT, body)
+    open(ctx, intent, "No email app found")
+}
+
+@Composable
+private fun LinksAndBugReport() {
+    val ctx = LocalContext.current
+    var bug by rememberSaveable { mutableStateOf("") }
+    HudCard(Modifier.fillMaxWidth()) {
+        Sect("Follow")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton("GitHub", Modifier.weight(1f), icon = FontAwesomeIcons.Brands.Github) { openLink(ctx, GITHUB_URL) }
+            HudButton("Instagram", Modifier.weight(1f), icon = FontAwesomeIcons.Brands.Instagram) { openLink(ctx, INSTAGRAM_URL) }
+        }
+    }
+    HudCard(Modifier.fillMaxWidth()) {
+        Sect("Report a bug")
+        OutlinedTextField(
+            value = bug, onValueChange = { bug = it },
+            modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 10,
+            placeholder = { Text("Describe the problem...", color = C.muted) },
+            textStyle = TextStyle(color = C.white, fontSize = 13.sp)
+        )
+        Spacer(Modifier.height(8.dp))
+        HudButton("Send report", Modifier.fillMaxWidth()) {
+            if (bug.isBlank()) Toast.makeText(ctx, "Type the bug first", Toast.LENGTH_SHORT).show()
+            else sendBugReport(ctx, bug)
+        }
+    }
+}
+
 @Composable
 fun AboutScreen() {
     Column(
@@ -50,5 +107,6 @@ fun AboutScreen() {
         Block("Intended use", "Education, development and authorized security testing only. Only scan networks and devices you own or have written permission to test.")
         Block("Good to know", "Terminal sessions run a real PTY with the official Termux packages (pkg, apt, git, nmap). Monitor mode and packet injection with external adapters need root and a kernel driver.")
         Block("Credits", "Sound effects: eDEX-UI by GitSquared, composed by IceWolf (GPL-3.0). Terminal environment: Termux packages. See THIRD_PARTY_NOTICES.md.")
+        LinksAndBugReport()
     }
 }
