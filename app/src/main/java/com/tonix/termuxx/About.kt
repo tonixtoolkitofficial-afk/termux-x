@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.runtime.saveable.rememberSaveable
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.brands.Github
@@ -45,26 +44,27 @@ private const val INSTAGRAM_URL = "https://www.instagram.com/farispachu10._?bqrl
 private const val BUG_EMAIL = "tonixtoolkitofficial@gmail.com"
 private const val BUG_SUBJECT = "Termux X Bug Report"
 
-private fun open(ctx: Context, intent: Intent, failure: String) {
-    try { ctx.startActivity(intent) } catch (_: Exception) { Toast.makeText(ctx, failure, Toast.LENGTH_LONG).show() }
+private fun open(ctx: Context, intent: Intent, failure: String): Boolean =
+    try { ctx.startActivity(intent); true }
+    catch (_: Exception) { Toast.makeText(ctx, failure, Toast.LENGTH_LONG).show(); false }
+
+private fun openLink(ctx: Context, url: String) {
+    open(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link")
 }
 
-private fun openLink(ctx: Context, url: String) =
-    open(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link")
-
 /** Opens the email app with everything filled in; the user reviews and sends it there. */
-private fun sendBugReport(ctx: Context, body: String) {
+private fun sendBugReport(ctx: Context, body: String): Boolean {
     val uri = Uri.parse("mailto:$BUG_EMAIL?subject=${Uri.encode(BUG_SUBJECT)}&body=${Uri.encode(body)}")
     val intent = Intent(Intent.ACTION_SENDTO, uri)
         .putExtra(Intent.EXTRA_SUBJECT, BUG_SUBJECT)
         .putExtra(Intent.EXTRA_TEXT, body)
-    open(ctx, intent, "No email app found")
+    return open(ctx, intent, "No email app found")
 }
 
 @Composable
 private fun LinksAndBugReport() {
     val ctx = LocalContext.current
-    var bug by rememberSaveable { mutableStateOf("") }
+    var bug by remember { mutableStateOf("") }
     HudCard(Modifier.fillMaxWidth()) {
         Sect("Follow")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -83,7 +83,10 @@ private fun LinksAndBugReport() {
         Spacer(Modifier.height(8.dp))
         HudButton("Send report", Modifier.fillMaxWidth()) {
             if (bug.isBlank()) Toast.makeText(ctx, "Type the bug first", Toast.LENGTH_SHORT).show()
-            else sendBugReport(ctx, bug)
+            else if (sendBugReport(ctx, bug)) {
+                bug = ""
+                Toast.makeText(ctx, "bug report send successfully", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }
