@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/loading.gif" alt="TERMUX X loading" width="320">
+</p>
+
 <div align="center">
 
 <img src="app/src/main/res/drawable-nodpi/logo.png" alt="TERMUX X logo" width="180">
