@@ -1,5 +1,4 @@
-<p align="center">
-  <img src="assets/loading.gif" alt="TERMUX X loading" width="320">
+
 </p>
 
 <div align="center">
