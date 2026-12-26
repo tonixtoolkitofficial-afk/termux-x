@@ -2,10 +2,6 @@
 
 <img src="docs/banner.svg" alt="TERMUX X banner" width="100%">
 
-<img src="app/src/main/res/drawable-nodpi/logo.png" alt="TERMUX X logo" width="140">
-
-# TERMUX X
-
 **A touch-first terminal workstation for Android, with a cyberpunk HUD**
 
 *Inspired by [eDEX-UI](https://github.com/GitSquared/edex-ui)*
@@ -24,27 +20,15 @@
 
 A standard terminal gives you a shell. TERMUX X gives you a shell **plus a workstation around it**: live telemetry, an editor with preview, project management, network views and an AI assistant, in one app.
 
-```mermaid
-flowchart LR
-    U([You]) --> H[TERMUX X HUD]
-    H --> T[Terminal tabs<br/>real PTY]
-    H --> D[Developer mode<br/>projects, editor, server]
-    H --> C[Cyber Security mode<br/>Wi-Fi, scan, graph]
-    H --> A[Gemini AI]
-    H --> G[GitHub tools]
-    T --> P[(Official Termux<br/>bootstrap and packages)]
-    D --> T
-    C --> T
-    G --> T
-```
+<img src="docs/architecture.svg" alt="Architecture diagram" width="100%">
 
 ---
 
 ## 🆚 TERMUX X vs Termux
 
-"Termux" means the official app from F-Droid or GitHub. The Google Play build is a separate, experimental branch.
+**TX** = TERMUX X. **Termux** = the official app from F-Droid or GitHub. **Play** = the Google Play build. The Google Play build is a separate, experimental branch.
 
-| Feature | TERMUX X | Termux (F-Droid / GitHub) | Termux (Google Play) |
+| Feature | TX | Termux | Play |
 |---|:---:|:---:|:---:|
 | Linux shell with `pkg` / `apt` | ✅ | ✅ | ✅ |
 | Multiple sessions and extra keys | ✅ | ✅ | ✅ |
@@ -60,13 +44,9 @@ flowchart LR
 
 ### 📊 Built-in workstation extras
 
-Counts the seven "built-in" and HUD rows above. It shows **breadth of extras**, not speed or stability.
+<img src="docs/chart.svg" alt="TERMUX X 7 of 7 extras, Termux 0 of 7" width="100%">
 
-```text
-TERMUX X            ███████  7 / 7
-Termux (F-Droid)    ░░░░░░░  0 / 7
-Termux (Play)       ░░░░░░░  0 / 7
-```
+Counts the seven "built-in" and HUD rows in the table.
 
 ### 🔁 Workflow: build a web page on your phone
 
@@ -89,6 +69,26 @@ Pick the official [Termux](https://github.com/termux/termux-app) if you need its
 ---
 
 ## ✨ Features
+
+```mermaid
+mindmap
+  root((TERMUX X))
+    HUD
+      Widgets
+      Full screen
+      Themes
+    Developer
+      Projects
+      Editor
+      Server
+    Cyber
+      Wi-Fi
+      LAN graph
+    Extras
+      Gemini AI
+      Share to inbox
+      Bug report
+```
 
 ### 🖥️ UI and HUD
 
@@ -139,6 +139,33 @@ Pick the official [Termux](https://github.com/termux/termux-app) if you need its
 
 ---
 
+## 🔄 How it works
+
+### First launch
+
+```mermaid
+flowchart TB
+    A([Open the app]) --> B[Download Termux bootstrap]
+    B --> C[Extract]
+    C --> D[Install tools]
+    D --> E([Ready])
+```
+
+### Share a file to TERMUX X
+
+```mermaid
+sequenceDiagram
+    participant O as Other app
+    participant X as TERMUX X
+    participant I as ~/inbox
+    O->>X: Share or Open with
+    X->>I: Save a copy
+    X-->>O: Nothing is executed
+    X->>X: Offer "Open in terminal"
+```
+
+---
+
 ## 🔧 Stability fixes in this build
 
 - Fixed a startup initialization-order bug in terminal sessions.
@@ -186,8 +213,10 @@ TERMUX X is an independent project. It is not affiliated with or endorsed by Ter
 
 <div align="center">
 
-**[GitHub](https://github.com/tonixtoolkitofficial-afk)** · **[Instagram](https://www.instagram.com/farispachu10._?bqrl=dDFpczdibndreXg5)**
+<img src="docs/developer.svg" alt="Developer: @tonix toolkit" width="100%">
 
-*@tonix toolkit*
+**Developer: @tonix toolkit**
+
+**[GitHub](https://github.com/tonixtoolkitofficial-afk)** · **[Instagram](https://www.instagram.com/farispachu10._?bqrl=dDFpczdibndreXg5)**
 
 </div>
