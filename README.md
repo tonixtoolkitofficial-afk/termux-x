@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="TERMUX X banner" width="100%">
-
-<img src="app/src/main/res/drawable-nodpi/logo.png" alt="TERMUX X logo" width="140">
+<img src="app/src/main/res/drawable-nodpi/logo.png" alt="TERMUX X logo" width="180">
 
 # TERMUX X
 
