@@ -30,9 +30,12 @@ object Env {
     /** Runs [argv] inside proot. Paths under our own usr/ and home/ are rewritten to their guest names. */
     fun wrap(ctx: Context, argv: List<String>): List<String> {
         val host = root(ctx).absolutePath
+        // Termux's apt keeps its downloads in the app's cache folder.
+        File(ctx.cacheDir, "apt/archives/partial").mkdirs()
         val cmd = mutableListOf(
             nativeLib(ctx, "libproot.so").absolutePath,
             "-b", "$host:$GUEST",
+            "-b", "${ctx.cacheDir.absolutePath}:${GUEST.removeSuffix("/files")}/cache",
             "-w", "$GUEST/home",
             "$GUEST/usr/bin/env",
             "-u", "LD_LIBRARY_PATH"
