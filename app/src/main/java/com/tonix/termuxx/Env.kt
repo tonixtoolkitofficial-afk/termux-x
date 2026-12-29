@@ -32,10 +32,17 @@ object Env {
         val host = root(ctx).absolutePath
         // Termux's apt keeps its downloads in the app's cache folder.
         File(ctx.cacheDir, "apt/archives/partial").mkdirs()
+        // The whole /data/data/com.termux folder must be ours, not just files/: with the original
+        // Termux installed it is another app's private folder, and dpkg fails with "Permission denied".
+        val guestData = GUEST.removeSuffix("/files")
+        val fakeData = File(ctx.filesDir, "guest-data")
+        File(fakeData, "files").mkdirs()
+        File(fakeData, "cache").mkdirs()
         val cmd = mutableListOf(
             nativeLib(ctx, "libproot.so").absolutePath,
+            "-b", "${fakeData.absolutePath}:$guestData",
             "-b", "$host:$GUEST",
-            "-b", "${ctx.cacheDir.absolutePath}:${GUEST.removeSuffix("/files")}/cache",
+            "-b", "${ctx.cacheDir.absolutePath}:$guestData/cache",
             "-w", "$GUEST/home",
             "$GUEST/usr/bin/env",
             "-u", "LD_LIBRARY_PATH"

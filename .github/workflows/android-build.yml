@@ -49,4 +49,4 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk TERMUX-X-debug.apk
           cp app/build/outputs/apk/release/app-release.apk TERMUX-X-release.apk
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest TERMUX-X-release.apk TERMUX-X-debug.apk --title "TERMUX X (latest build)" --notes "Sideload APKs built by GitHub Actions. Uninstall the original Termux first (same app id)."
+          gh release create latest TERMUX-X-release.apk TERMUX-X-debug.apk --title "TERMUX X (latest build)" --notes "Sideload APKs built by GitHub Actions. App id com.tonix.termuxx: installs next to the original Termux."

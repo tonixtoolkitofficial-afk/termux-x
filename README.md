@@ -155,10 +155,10 @@ Pick the official [Termux](https://github.com/termux/termux-app) if you need its
 2. Read the warning below, then install the APK.
 3. On first launch, let it download the Termux packages (Wi-Fi recommended).
 
-> [!WARNING]
-> TERMUX X uses the same app ID as Termux (`com.termux`), so both cannot be installed together. **Uninstalling Termux or an older TERMUX X build deletes its files and packages. Back up first.**
+> [!NOTE]
+> TERMUX X uses its own app ID (`com.tonix.termuxx`), so it installs **next to** the original Termux. Official packages run through `proot`, which can make some commands a little slower.
 >
-> Builds are signed with a debug key that can differ between builds, so an update may refuse to install over the previous one.
+> Builds are signed with a debug key that can differ between builds. If an update refuses to install, back up your files, uninstall TERMUX X and install again. Uninstalling deletes its files and Notepad notes.
 
 **Supports:** Android 8.0+ on `arm64-v8a`, `armeabi-v7a` and `x86_64`.
 
