@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 
-enum class Screen { Terminal, Projects, Editor, Graph, Wifi, Ai, Tools, Settings, About }
+enum class Screen { Terminal, Projects, Editor, Notepad, Graph, Wifi, Ai, Tools, Settings, About }
 enum class Mode { DEV, CYBER }
 
 object Holder {
