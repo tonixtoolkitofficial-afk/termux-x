@@ -12,3 +12,5 @@ https://github.com/termux/termux-packages). Termux and its packages are licensed
 GPL-3.0 and other free-software licenses, see https://termux.dev.
 
 - Brand icons: Font Awesome Free (CC BY 4.0), via compose-icons (MIT). Brand marks belong to their owners.
+
+- proot (GPL-2.0, https://github.com/termux/proot) and libtalloc (LGPL-3.0): binaries from the official Termux repository, added at build time; library names adjusted for Android packaging.
