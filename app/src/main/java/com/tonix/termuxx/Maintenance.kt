@@ -48,7 +48,7 @@ object Maintenance {
                 val nice = File(Env.prefix(ctx), "bin/nice")
                 val script = "pkg update -y && pkg upgrade -y"
                 val cmd = if (nice.exists()) listOf(nice.absolutePath, "-n", "10", bash, "-c", script) else listOf(bash, "-c", script)
-                val pb = ProcessBuilder(cmd)
+                val pb = ProcessBuilder(Env.wrap(ctx, cmd))
                 Env.apply(pb, ctx, mapOf("DEBIAN_FRONTEND" to "noninteractive"))
                 pb.redirectErrorStream(true)
                 val p = pb.start()

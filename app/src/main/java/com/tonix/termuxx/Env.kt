@@ -6,7 +6,52 @@ import java.io.File
 
 /** Termux-compatible filesystem layout and shell environment. */
 object Env {
-    const val ROOT = "/data/data/com.termux/files"
+    const val ROOT = "/data/data/com.tonix.termuxx/files"
+
+    /** The official packages only work under this path. proot shows our own files there, to them alone. */
+    const val GUEST = "/data/data/com.termux/files"
+
+    private fun nativeLib(ctx: Context, name: String) = File(ctx.applicationInfo.nativeLibraryDir, name)
+
+    /** proot needs libtalloc.so.2; Android unpacks it as libtalloc.so, so link the real name to it. */
+    private fun prootLibDir(ctx: Context): String {
+        val dir = File(ctx.filesDir, "proot-lib").also { it.mkdirs() }
+        val link = File(dir, "libtalloc.so.2")
+        val target = nativeLib(ctx, "libtalloc.so").absolutePath
+        try {
+            if (!link.exists() || link.canonicalPath != File(target).canonicalPath) {
+                link.delete() // the install folder changes with every app update
+                Os.symlink(target, link.absolutePath)
+            }
+        } catch (_: Exception) {}
+        return dir.absolutePath
+    }
+
+    /** Runs [argv] inside proot. Paths under our own usr/ and home/ are rewritten to their guest names. */
+    fun wrap(ctx: Context, argv: List<String>): List<String> {
+        val host = root(ctx).absolutePath
+        // Termux's apt keeps its downloads in the app's cache folder.
+        File(ctx.cacheDir, "apt/archives/partial").mkdirs()
+        // The whole /data/data/com.termux folder must be ours, not just files/: with the original
+        // Termux installed it is another app's private folder, and dpkg fails with "Permission denied".
+        val guestData = GUEST.removeSuffix("/files")
+        val fakeData = File(ctx.filesDir, "guest-data")
+        File(fakeData, "files").mkdirs()
+        File(fakeData, "cache").mkdirs()
+        val cmd = mutableListOf(
+            nativeLib(ctx, "libproot.so").absolutePath,
+            "-b", "${fakeData.absolutePath}:$guestData",
+            "-b", "$host:$GUEST",
+            "-b", "${ctx.cacheDir.absolutePath}:$guestData/cache",
+            "-w", "$GUEST/home",
+            "$GUEST/usr/bin/env",
+            "-u", "LD_LIBRARY_PATH"
+        )
+        // Set inside proot only: the Android linker must not try to preload it into proot itself.
+        if (File(prefix(ctx), "lib/libtermux-exec.so").exists()) cmd.add("LD_PRELOAD=$GUEST/usr/lib/libtermux-exec.so")
+        argv.forEach { cmd.add(if (it.startsWith("$host/")) GUEST + it.removePrefix(host) else it) }
+        return cmd
+    }
 
     fun root(ctx: Context): File {
         val c = File(ROOT)
@@ -20,7 +65,8 @@ object Env {
     fun hasBootstrap(ctx: Context) = File(prefix(ctx), "bin/bash").exists() && File(prefix(ctx), ".txx_ok").exists()
 
     fun build(ctx: Context): Array<String> {
-        val r = root(ctx).absolutePath
+        val installed = hasBootstrap(ctx)
+        val r = if (installed) GUEST else root(ctx).absolutePath
         val prefix = "$r/usr"
         val m = LinkedHashMap<String, String>()
         m["HOME"] = "$r/home"
@@ -35,18 +81,20 @@ object Env {
         m["TERMUX__PREFIX"] = prefix
         m["TERMUX__ROOTFS"] = r
         m["TERMUX__HOME"] = "$r/home"
-        m["TERMUX_APP__PACKAGE_NAME"] = "com.termux"
+        m["TERMUX_APP__PACKAGE_NAME"] = ctx.packageName
         m["TERMUX_APP__DATA_DIR"] = r.removeSuffix("/files")
-        val lib = File(prefix, "lib/libtermux-exec.so")
-        if (lib.exists()) m["LD_PRELOAD"] = lib.absolutePath
+        if (installed) {
+            m["PROOT_LOADER"] = nativeLib(ctx, "libproot-loader.so").absolutePath
+            val loader32 = nativeLib(ctx, "libproot-loader32.so")
+            if (loader32.exists()) m["PROOT_LOADER_32"] = loader32.absolutePath
+            m["PROOT_TMP_DIR"] = ctx.cacheDir.absolutePath
+            m["LD_LIBRARY_PATH"] = prootLibDir(ctx) + ":" + ctx.applicationInfo.nativeLibraryDir
+        }
         for (k in listOf(
             "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_I18N_ROOT", "ANDROID_ART_ROOT", "ANDROID_RUNTIME_ROOT",
             "ANDROID_TZDATA_ROOT", "BOOTCLASSPATH", "EXTERNAL_STORAGE", "ANDROID_STORAGE", "DEX2OATBOOTCLASSPATH"
         )) System.getenv(k)?.let { m[k] = it }
-        if (!hasBootstrap(ctx)) {
-            m["PATH"] = "$r/home/.txx/bin:$prefix/bin:/system/bin:/system/xbin"
-            m.remove("LD_PRELOAD")
-        }
+        if (!installed) m["PATH"] = "$r/home/.txx/bin:$prefix/bin:/system/bin:/system/xbin"
         return m.map { "${it.key}=${it.value}" }.toTypedArray()
     }
 
@@ -55,9 +103,13 @@ object Env {
         val prefix = prefix(ctx)
         val login = File(prefix, "bin/login")
         val bash = File(prefix, "bin/bash")
+        fun inside(vararg argv: String): Pair<String, Array<String>> {
+            val cmd = wrap(ctx, argv.toList())
+            return cmd.first() to cmd.toTypedArray()
+        }
         return when {
-            hasBootstrap(ctx) && login.exists() -> login.absolutePath to arrayOf("-login")
-            hasBootstrap(ctx) && bash.exists() -> bash.absolutePath to arrayOf("-bash")
+            hasBootstrap(ctx) && login.exists() -> inside(login.absolutePath)
+            hasBootstrap(ctx) && bash.exists() -> inside(bash.absolutePath, "-l")
             else -> "/system/bin/sh" to arrayOf("-sh")
         }
     }
@@ -94,7 +146,7 @@ object Env {
     fun installHelpers(ctx: Context) {
         try {
             val dir = File(home(ctx), ".txx/bin").also { it.mkdirs() }
-            val sh = if (hasBootstrap(ctx)) File(prefix(ctx), "bin/sh").absolutePath else "/system/bin/sh"
+            val sh = if (hasBootstrap(ctx)) "$GUEST/usr/bin/sh" else "/system/bin/sh"
             val f = File(dir, "termux-setup-storage")
             f.writeText(
                 "#!$sh\n" +
@@ -108,7 +160,7 @@ object Env {
             )
             f.setExecutable(true, false)
             android.system.Os.chmod(f.absolutePath, 493)
-            val bash = if (hasBootstrap(ctx)) File(prefix(ctx), "bin/bash").absolutePath else "/system/bin/sh"
+            val bash = if (hasBootstrap(ctx)) "$GUEST/usr/bin/bash" else "/system/bin/sh"
             val r = File(dir, "txx-run-tool")
             r.writeText(ToolStore.runScript(bash))
             android.system.Os.chmod(r.absolutePath, 493)

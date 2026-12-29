@@ -78,7 +78,7 @@ object Bootstrap {
                 }
             }
         } catch (_: Exception) {}
-        return FALLBACK.format(a)
+        return FALLBACK.replace("%s", a)
     }
 
     private fun post(f: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post(f) }
@@ -197,7 +197,7 @@ object Bootstrap {
             "apt-get update 2>&1 || true\n" +
             "dpkg --configure -a 2>&1 || true\n" +
             "apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install git nmap curl openssh 2>&1\n"
-        val pb = ProcessBuilder(File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", script)
+        val pb = ProcessBuilder(Env.wrap(ctx, listOf(File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", script)))
         Env.apply(pb, ctx, mapOf("DEBIAN_FRONTEND" to "noninteractive"))
         pb.redirectErrorStream(true)
         pb.redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))

@@ -9,13 +9,15 @@ android {
     ndkVersion = "26.3.11579264"
 
     defaultConfig {
-        // The official Termux packages are built for /data/data/com.termux, so the id must match.
-        applicationId = "com.termux"
+        // Test build: own id so it installs next to the original Termux (com.termux).
+        // -PappId is used only by the emulator test, to build a stand-in for the original Termux.
+        applicationId = (project.findProperty("appId") as String?) ?: "com.tonix.termuxx"
         minSdk = 26
         // Targets 28 so app-private binaries (pkg, bash, nmap...) may be executed, exactly like Termux.
         targetSdk = 28
         versionCode = 2
         versionName = "2.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     externalNativeBuild {
@@ -38,7 +40,11 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // proot is started as a program, so it must be unpacked to disk.
+        jniLibs.useLegacyPackaging = true
+    }
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -67,4 +73,6 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }
