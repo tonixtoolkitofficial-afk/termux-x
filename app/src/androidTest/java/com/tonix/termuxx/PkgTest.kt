@@ -18,6 +18,7 @@ class PkgTest {
         var ok = false
         Bootstrap.install(ctx, true) { ok = it; latch.countDown() }
         assertTrue("setup timed out: ${Bootstrap.status}", latch.await(20, TimeUnit.MINUTES))
+        if (!ok) diagnose(ctx)
         assertTrue("setup failed: ${Bootstrap.error} ${Bootstrap.status}", ok)
 
         // The same login shell the terminal tab starts.
@@ -34,5 +35,18 @@ class PkgTest {
         p.waitFor()
         out.takeLast(3000).lines().forEach { Log.i("TXXTEST", it) }
         assertTrue(out.takeLast(1500), out.contains("TXX-42"))
+    }
+
+    /** Prints what proot and apt say, so a CI failure can be read from the log. */
+    private fun diagnose(ctx: android.content.Context) {
+        val d = '$'
+        val script = "echo PATH=${d}PATH; id; ls ${d}PREFIX/bin/apt ${d}PREFIX/bin/pkg; apt-get update 2>&1 | tail -n 8; " +
+            "apt-get -y install git nmap curl openssh 2>&1 | tail -n 15"
+        val pb = ProcessBuilder(Env.wrap(ctx, listOf(java.io.File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", script)))
+        Env.apply(pb, ctx)
+        pb.redirectErrorStream(true)
+        val p = pb.start()
+        val out = p.inputStream.bufferedReader().readText() + "exit=" + p.waitFor()
+        out.takeLast(3000).lines().forEach { Log.i("TXXTEST", it) }
     }
 }
