@@ -29,7 +29,13 @@ class PkgTest {
         val p = pb.start()
         p.outputStream.use {
             val d = '$'
-            it.write("pkg update -y && pkg install -y sl && test -x ${d}PREFIX/bin/sl && git --version && echo TXX-${d}((40+2))\nexit\n".toByteArray())
+            it.write(
+                ("pkg update -y && pkg upgrade -y && pkg install -y nmap python sl && " +
+                    "nmap -sT -p 1-100 127.0.0.1 && python -c 'import sqlite3,ssl,ctypes;print(6*7)' && " +
+                    "python -m venv ${d}HOME/v && ${d}HOME/v/bin/pip install --quiet six && " +
+                    "git clone --depth 1 https://github.com/octocat/Hello-World ${d}HOME/hw && " +
+                    "test -x ${d}PREFIX/bin/sl && echo TXX-${d}((40+2))\nexit\n").toByteArray()
+            )
         }
         val out = p.inputStream.bufferedReader().readText()
         p.waitFor()
@@ -41,7 +47,7 @@ class PkgTest {
     private fun diagnose(ctx: android.content.Context) {
         val d = '$'
         val script = "echo PATH=${d}PATH HOME=${d}HOME; apt-get update 2>&1 | tail -n 8; echo UPDATE=${d}{PIPESTATUS[0]}; " +
-            "apt-get -y install git nmap curl openssh 2>&1 | grep -E '^(E|W|dpkg)|rror|annot|enied|not found' | head -n 20; " +
+            "apt-get -y install nmap python 2>&1 | grep -E '^(E|W|dpkg)|rror|annot|enied|not found' | head -n 20; " +
             "echo INSTALL=${d}{PIPESTATUS[0]}"
         val pb = ProcessBuilder(Env.wrap(ctx, listOf(java.io.File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", script)))
         Env.apply(pb, ctx, mapOf("DEBIAN_FRONTEND" to "noninteractive"))

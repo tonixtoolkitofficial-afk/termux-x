@@ -10,7 +10,8 @@ android {
 
     defaultConfig {
         // Test build: own id so it installs next to the original Termux (com.termux).
-        applicationId = "com.tonix.termuxx"
+        // -PappId is used only by the emulator test, to build a stand-in for the original Termux.
+        applicationId = (project.findProperty("appId") as String?) ?: "com.tonix.termuxx"
         minSdk = 26
         // Targets 28 so app-private binaries (pkg, bash, nmap...) may be executed, exactly like Termux.
         targetSdk = 28
