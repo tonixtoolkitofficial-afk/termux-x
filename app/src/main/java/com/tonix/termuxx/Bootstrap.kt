@@ -78,7 +78,7 @@ object Bootstrap {
                 }
             }
         } catch (_: Exception) {}
-        return FALLBACK.format(a)
+        return FALLBACK.replace("%s", a)
     }
 
     private fun post(f: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post(f) }
