@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Downloads proot (GPL-2.0) and its libraries from the official Termux repository into jniLibs."""
-import hashlib, io, lzma, os, shutil, subprocess, tarfile, tempfile, urllib.request
+import hashlib, io, os, shutil, tarfile, tempfile, urllib.request
 
 BASE = "https://packages.termux.dev/apt/termux-main/"
 ABIS = {"arm64-v8a": "aarch64", "armeabi-v7a": "arm", "x86_64": "x86_64"}
@@ -55,14 +55,9 @@ for abi, arch in ABIS.items():
     shutil.copy(u + "libexec/proot/loader", f"{out}/libproot-loader.so")
     if os.path.exists(u + "libexec/proot/loader32"):
         shutil.copy(u + "libexec/proot/loader32", f"{out}/libproot-loader32.so")
-    needed = subprocess.check_output(["patchelf", "--print-needed", f"{out}/libproot.so"], text=True).split()
-    for lib in needed:
-        src = os.path.realpath(u + "lib/" + lib)
-        if not os.path.exists(src):
-            continue  # provided by Android itself
-        new = lib.split(".so")[0] + ".so"  # Android only packages names ending in .so
-        shutil.copy(src, f"{out}/{new}")
-        if new != lib:
-            subprocess.check_call(["patchelf", "--replace-needed", lib, new, f"{out}/libproot.so"])
-    subprocess.check_call(["patchelf", "--set-rpath", "$ORIGIN", f"{out}/libproot.so"])
+    # Copied unmodified (patchelf made proot crash). Android only packages names ending in .so,
+    # so the app links the versioned names back at run time.
+    for lib in sorted(os.listdir(u + "lib")):
+        if ".so" in lib and lib.startswith(("libtalloc", "libandroid-shmem")):
+            shutil.copy(os.path.realpath(u + "lib/" + lib), f"{out}/{lib.split('.so')[0]}.so")
     print(abi, sorted(os.listdir(out)))

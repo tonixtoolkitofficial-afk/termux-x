@@ -13,6 +13,20 @@ object Env {
 
     private fun nativeLib(ctx: Context, name: String) = File(ctx.applicationInfo.nativeLibraryDir, name)
 
+    /** proot needs libtalloc.so.2; Android unpacks it as libtalloc.so, so link the real name to it. */
+    private fun prootLibDir(ctx: Context): String {
+        val dir = File(ctx.filesDir, "proot-lib").also { it.mkdirs() }
+        val link = File(dir, "libtalloc.so.2")
+        val target = nativeLib(ctx, "libtalloc.so").absolutePath
+        try {
+            if (!link.exists() || link.canonicalPath != File(target).canonicalPath) {
+                link.delete() // the install folder changes with every app update
+                Os.symlink(target, link.absolutePath)
+            }
+        } catch (_: Exception) {}
+        return dir.absolutePath
+    }
+
     /** Runs [argv] inside proot. Paths under our own usr/ and home/ are rewritten to their guest names. */
     fun wrap(ctx: Context, argv: List<String>): List<String> {
         val host = root(ctx).absolutePath
@@ -20,7 +34,8 @@ object Env {
             nativeLib(ctx, "libproot.so").absolutePath,
             "-b", "$host:$GUEST",
             "-w", "$GUEST/home",
-            "$GUEST/usr/bin/env"
+            "$GUEST/usr/bin/env",
+            "-u", "LD_LIBRARY_PATH"
         )
         // Set inside proot only: the Android linker must not try to preload it into proot itself.
         if (File(prefix(ctx), "lib/libtermux-exec.so").exists()) cmd.add("LD_PRELOAD=$GUEST/usr/lib/libtermux-exec.so")
@@ -63,6 +78,7 @@ object Env {
             val loader32 = nativeLib(ctx, "libproot-loader32.so")
             if (loader32.exists()) m["PROOT_LOADER_32"] = loader32.absolutePath
             m["PROOT_TMP_DIR"] = ctx.cacheDir.absolutePath
+            m["LD_LIBRARY_PATH"] = prootLibDir(ctx)
         }
         for (k in listOf(
             "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_I18N_ROOT", "ANDROID_ART_ROOT", "ANDROID_RUNTIME_ROOT",
