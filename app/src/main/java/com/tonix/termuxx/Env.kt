@@ -6,7 +6,7 @@ import java.io.File
 
 /** Termux-compatible filesystem layout and shell environment. */
 object Env {
-    const val ROOT = "/data/data/com.termux/files"
+    const val ROOT = "/data/data/com.tonix.termuxx/files"
 
     fun root(ctx: Context): File {
         val c = File(ROOT)
