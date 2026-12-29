@@ -78,7 +78,7 @@ object Env {
             val loader32 = nativeLib(ctx, "libproot-loader32.so")
             if (loader32.exists()) m["PROOT_LOADER_32"] = loader32.absolutePath
             m["PROOT_TMP_DIR"] = ctx.cacheDir.absolutePath
-            m["LD_LIBRARY_PATH"] = prootLibDir(ctx)
+            m["LD_LIBRARY_PATH"] = prootLibDir(ctx) + ":" + ctx.applicationInfo.nativeLibraryDir
         }
         for (k in listOf(
             "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_I18N_ROOT", "ANDROID_ART_ROOT", "ANDROID_RUNTIME_ROOT",
