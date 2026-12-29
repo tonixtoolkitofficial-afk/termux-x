@@ -35,7 +35,7 @@ object Env {
         m["TERMUX__PREFIX"] = prefix
         m["TERMUX__ROOTFS"] = r
         m["TERMUX__HOME"] = "$r/home"
-        m["TERMUX_APP__PACKAGE_NAME"] = "com.termux"
+        m["TERMUX_APP__PACKAGE_NAME"] = ctx.packageName
         m["TERMUX_APP__DATA_DIR"] = r.removeSuffix("/files")
         val lib = File(prefix, "lib/libtermux-exec.so")
         if (lib.exists()) m["LD_PRELOAD"] = lib.absolutePath

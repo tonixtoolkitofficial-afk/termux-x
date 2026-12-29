@@ -9,8 +9,8 @@ android {
     ndkVersion = "26.3.11579264"
 
     defaultConfig {
-        // The official Termux packages are built for /data/data/com.termux, so the id must match.
-        applicationId = "com.termux"
+        // Test build: own id so it installs next to the original Termux (com.termux).
+        applicationId = "com.tonix.termuxx"
         minSdk = 26
         // Targets 28 so app-private binaries (pkg, bash, nmap...) may be executed, exactly like Termux.
         targetSdk = 28
