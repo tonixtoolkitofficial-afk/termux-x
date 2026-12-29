@@ -39,14 +39,25 @@ class PkgTest {
 
     /** Prints what proot and apt say, so a CI failure can be read from the log. */
     private fun diagnose(ctx: android.content.Context) {
-        val d = '$'
-        val script = "echo PATH=${d}PATH; id; ls ${d}PREFIX/bin/apt ${d}PREFIX/bin/pkg; apt-get update 2>&1 | tail -n 8; " +
-            "apt-get -y install git nmap curl openssh 2>&1 | tail -n 15"
-        val pb = ProcessBuilder(Env.wrap(ctx, listOf(java.io.File(Env.prefix(ctx), "bin/bash").absolutePath, "-c", script)))
-        Env.apply(pb, ctx)
-        pb.redirectErrorStream(true)
-        val p = pb.start()
-        val out = p.inputStream.bufferedReader().readText() + "exit=" + p.waitFor()
-        out.takeLast(3000).lines().forEach { Log.i("TXXTEST", it) }
+        val lib = ctx.applicationInfo.nativeLibraryDir
+        val host = Env.root(ctx).absolutePath
+        val proot = "$lib/libproot.so"
+        val bind = "$host:${Env.GUEST}"
+        val bash = "${Env.GUEST}/usr/bin/bash"
+        val preload = "LD_PRELOAD=${Env.GUEST}/usr/lib/libtermux-exec.so"
+        val cases = linkedMapOf(
+            "version" to listOf(proot, "--version"),
+            "system" to listOf(proot, "/system/bin/sh", "-c", "echo hi"),
+            "bash" to listOf(proot, "-b", bind, bash, "-c", "echo hi"),
+            "preload" to listOf(proot, "-b", bind, "${Env.GUEST}/usr/bin/env", preload, bash, "-c", "echo hi; ls /")
+        )
+        for (noSeccomp in listOf(false, true)) for ((name, cmd) in cases) {
+            val pb = ProcessBuilder(cmd)
+            Env.apply(pb, ctx, if (noSeccomp) mapOf("PROOT_NO_SECCOMP" to "1") else emptyMap())
+            pb.redirectErrorStream(true)
+            val p = pb.start()
+            val out = p.inputStream.bufferedReader().readText().replace('\n', ' ').takeLast(200)
+            Log.i("TXXTEST", "$name noSeccomp=$noSeccomp exit=${p.waitFor()} $out")
+        }
     }
 }
