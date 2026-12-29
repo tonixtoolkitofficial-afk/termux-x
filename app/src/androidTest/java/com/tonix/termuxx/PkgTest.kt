@@ -55,8 +55,14 @@ class PkgTest {
         val p = pb.start()
         p.outputStream.use { it.write("bash ~/compat.sh\nexit\n".toByteArray()) }
         val lines = ArrayList<String>()
-        p.inputStream.bufferedReader().forEachLine { if (it.startsWith("CHK")) { lines.add(it); Log.i("TXXCHK", it) } }
-        p.waitFor()
+        // Stop at CHK-DONE: a daemon left running would otherwise keep the session open.
+        val reader = p.inputStream.bufferedReader()
+        while (true) {
+            val line = reader.readLine() ?: break
+            if (line.startsWith("CHK")) { lines.add(line); Log.i("TXXCHK", line) }
+            if (line == "CHK-DONE") break
+        }
+        p.destroy()
         assertTrue(lines.joinToString("\n"), lines.any { it == "CHK-DONE" } && lines.none { it.startsWith("CHK FAIL") })
     }
 
