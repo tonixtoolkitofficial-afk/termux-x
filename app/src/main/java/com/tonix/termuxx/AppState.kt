@@ -73,6 +73,20 @@ class AppState(val ctx: Context) {
         Maintenance.run(this)
     }
 
+    /** Opens Ubuntu in a tab of its own, or returns to the one already open (e.g. to retry setup). */
+    fun openUbuntu() {
+        val i = sessions.indexOfFirst { it.ubuntu }
+        if (i >= 0) {
+            current = i
+            if (!sessions[i].running) sessions[i].start()
+        } else {
+            counter++
+            sessions.add(TerminalSession(counter, "ubuntu-$counter", ctx, ubuntu = true))
+            current = sessions.lastIndex
+        }
+        goRoot(Screen.Terminal)
+    }
+
     fun previewReveal() {
         goRoot(Screen.Terminal)
         revealTrigger++
