@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 /** One terminal tab: a real PTY running a login shell, rendered through [Emulator]. */
 private val DANGER = Regex("(?i)(rm\\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|--recursive)\\s+(/|~|\\\$HOME|\\*)|mkfs|dd\\s+if=|:\\(\\)\\s*\\{|chmod\\s+-R\\s+7?77\\s+/|>\\s*/dev/(sd|mmc|block)|\\b(shutdown|reboot)\\b)")
 
-class TerminalSession(val id: Int, name: String, private val ctx: Context) {
+class TerminalSession(val id: Int, name: String, private val ctx: Context, val ubuntu: Boolean = false) {
     var name by mutableStateOf(name)
     var cwd by mutableStateOf("~")
     var running by mutableStateOf(false)
@@ -77,16 +77,34 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context) {
         start()
     }
 
+    private var installing = false
+
+    private fun installUbuntu() {
+        if (installing) return
+        installing = true
+        info("Setting up Ubuntu (first time only). Keep this app open.")
+        Thread {
+            val error = Ubuntu.install(ctx) { msg -> main.post { info(msg) } }
+            main.post {
+                installing = false
+                if (error == null) { info("Ubuntu is ready."); start() }
+                else info("[error] Ubuntu setup failed: $error. Open Ubuntu from the menu to retry.")
+            }
+        }.start()
+    }
+
     fun start() {
+        if (ubuntu && !Ubuntu.ready(ctx)) { installUbuntu(); return }
         try {
-            val (cmd, args) = Env.shell(ctx)
+            val (cmd, args) = if (ubuntu) Ubuntu.command(ctx).let { it.first() to it.toTypedArray() } else Env.shell(ctx)
+            val env = if (ubuntu) Ubuntu.prootEnvArray(ctx) else Env.build(ctx)
             val home = Env.home(ctx)
             home.mkdirs()
             File(Env.prefix(ctx), "tmp").mkdirs()
             Env.installHelpers(ctx)
             Env.installBashrc(ctx)
             val pidOut = IntArray(1)
-            val f = Pty.openPty(cmd, home.absolutePath, args, Env.build(ctx), pidOut, emu.rows, emu.cols)
+            val f = Pty.openPty(cmd, home.absolutePath, args, env, pidOut, emu.rows, emu.cols)
             if (f < 0) { info("[error] cannot open a pseudo terminal"); return }
             val p = ParcelFileDescriptor.adoptFd(f)
             pfd = p; fd = f; pid = pidOut[0]

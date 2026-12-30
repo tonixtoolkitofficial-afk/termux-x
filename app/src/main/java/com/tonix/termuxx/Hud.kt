@@ -275,6 +275,7 @@ fun DrawerContent(state: AppState, close: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             DrawerItem(Icons.Filled.Terminal, "Terminal", cur == Screen.Terminal) { state.goRoot(Screen.Terminal); close() }
             DrawerItem(Icons.Filled.EditNote, "Notepad", cur == Screen.Notepad) { state.goRoot(Screen.Notepad); close() }
+            DrawerItem(Icons.Filled.Computer, "Ubuntu Linux", false) { state.openUbuntu(); close() }
             ModeCard("Developer", "Code, web and scripts", Icons.Filled.Code, state.mode == Mode.DEV, C.red,
                 onClick = { state.switchMode(Mode.DEV); state.goRoot(Screen.Terminal); close() }) {
                 DrawerItem(Icons.Filled.Folder, "Projects", cur == Screen.Projects) { state.goRoot(Screen.Projects); close() }

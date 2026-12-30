@@ -56,4 +56,25 @@ class PkgTest {
         val out = p.inputStream.bufferedReader().readText() + "exit=" + p.waitFor()
         out.takeLast(3500).lines().forEach { Log.i("TXXTEST", it) }
     }
+
+    /** Ubuntu in its own tab: download, unpack, then apt works as it would on a PC. */
+    @Test fun ubuntuWorks() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val error = Ubuntu.install(ctx) { Log.i("TXXCHK", "CHK ubuntu: $it") }
+        assertTrue("install: $error", error == null)
+        val pb = ProcessBuilder(Ubuntu.command(ctx))
+        pb.environment().clear()
+        pb.environment().putAll(Env.prootEnv(ctx))
+        pb.redirectErrorStream(true)
+        val p = pb.start()
+        p.outputStream.use {
+            val d = '$'
+            it.write(("export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y python3 git && " +
+                "python3 -c 'print(6*7)' && git --version && . /etc/os-release && echo ${d}ID-OK-${d}((40+2))\nexit\n").toByteArray())
+        }
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        out.takeLast(1500).lines().forEach { Log.i("TXXCHK", "CHK ubuntu> $it") }
+        assertTrue(out.takeLast(1500), out.contains("ubuntu-OK-42"))
+    }
 }

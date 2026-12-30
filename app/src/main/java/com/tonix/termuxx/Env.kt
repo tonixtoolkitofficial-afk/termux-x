@@ -27,6 +27,20 @@ object Env {
         return dir.absolutePath
     }
 
+    fun proot(ctx: Context): String = nativeLib(ctx, "libproot.so").absolutePath
+
+    /** What proot itself needs in its environment. */
+    fun prootEnv(ctx: Context): Map<String, String> {
+        val m = linkedMapOf(
+            "PROOT_LOADER" to nativeLib(ctx, "libproot-loader.so").absolutePath,
+            "PROOT_TMP_DIR" to ctx.cacheDir.absolutePath,
+            "LD_LIBRARY_PATH" to prootLibDir(ctx) + ":" + ctx.applicationInfo.nativeLibraryDir
+        )
+        val loader32 = nativeLib(ctx, "libproot-loader32.so")
+        if (loader32.exists()) m["PROOT_LOADER_32"] = loader32.absolutePath
+        return m
+    }
+
     /** Runs [argv] inside proot. Paths under our own usr/ and home/ are rewritten to their guest names. */
     fun wrap(ctx: Context, argv: List<String>): List<String> {
         val host = root(ctx).absolutePath

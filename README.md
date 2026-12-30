@@ -122,6 +122,10 @@ Pick the official [Termux](https://github.com/termux/termux-app) if you need its
 - LAN scan and Nmap topology graph.
 - Monitor mode and packet injection need root and a kernel driver.
 
+### 🐧 Ubuntu
+
+- **Menu → Ubuntu Linux** opens Ubuntu 24.04 in its own tab, with `apt`. It downloads on first use. Root-only hardware features do not work.
+
 ### 🤖 AI assistant
 
 - Gemini chat with streaming replies, using **your own API key**.
