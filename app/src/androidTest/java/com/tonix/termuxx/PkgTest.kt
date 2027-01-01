@@ -77,4 +77,12 @@ class PkgTest {
         out.takeLast(1500).lines().forEach { Log.i("TXXCHK", "CHK ubuntu> $it") }
         assertTrue(out.takeLast(1500), out.contains("ubuntu-OK-42"))
     }
+
+    /** The helper's list file is valid JSON, also with nothing plugged in. */
+    @Test fun usbListIsWritten() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        Env.writeUsbList(ctx)
+        val text = java.io.File(Env.home(ctx), ".txx/usb.json").readText()
+        org.json.JSONArray(text)
+    }
 }
