@@ -157,10 +157,46 @@ object Env {
         } catch (_: Exception) {}
     }
 
+    /** The attached USB devices, written where the termux-usb helper reads them. */
+    fun writeUsbList(ctx: Context) {
+        try {
+            val um = ctx.getSystemService(Context.USB_SERVICE) as android.hardware.usb.UsbManager
+            val list = org.json.JSONArray()
+            um.deviceList.keys.sorted().forEach { list.put(it) }
+            File(home(ctx), ".txx").mkdirs()
+            File(home(ctx), ".txx/usb.json").writeText(list.toString(2).replace("\\/", "/") + "\n")
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * The packaged termux-usb talks to the Termux:API app, which refuses other app ids with a
+     * permission error. This one comes first on PATH and asks TERMUX X itself. Listing only.
+     */
+    private fun installUsbHelper(dir: File, sh: String) {
+        val f = File(dir, "termux-usb")
+        f.writeText(
+            "#!$sh\n" +
+            "if [ \"\$1\" != \"-l\" ]; then\n" +
+            "  echo 'TERMUX X supports only: termux-usb -l (list devices). Opening a device needs root and a driver.' >&2\n" +
+            "  exit 1\n" +
+            "fi\n" +
+            "rm -f \"\$HOME/.txx/usb.json\"\n" +
+            "printf '\\033]777;txx;usb\\007' > /dev/tty\n" +
+            "for i in 1 2 3 4 5 6 7 8 9 10; do\n" +
+            "  [ -s \"\$HOME/.txx/usb.json\" ] && exec cat \"\$HOME/.txx/usb.json\"\n" +
+            "  sleep 0.3\n" +
+            "done\n" +
+            "echo 'No answer from TERMUX X. Run this in a TERMUX X terminal tab.' >&2\n" +
+            "exit 1\n"
+        )
+        f.setExecutable(true, true)
+    }
+
     fun installHelpers(ctx: Context) {
         try {
             val dir = File(home(ctx), ".txx/bin").also { it.mkdirs() }
             val sh = if (hasBootstrap(ctx)) "$GUEST/usr/bin/sh" else "/system/bin/sh"
+            installUsbHelper(dir, sh)
             val f = File(dir, "termux-setup-storage")
             f.writeText(
                 "#!$sh\n" +

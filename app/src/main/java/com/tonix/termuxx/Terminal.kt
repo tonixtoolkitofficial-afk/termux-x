@@ -73,7 +73,10 @@ class TerminalSession(val id: Int, name: String, private val ctx: Context, val u
 
     init {
         logging = Holder.state?.settings?.logSessions?.value == true
-        emu.onOsc = { s -> if (s == "777;txx;storage") Holder.requestStorage?.invoke() }
+        emu.onOsc = { s ->
+            if (s == "777;txx;storage") Holder.requestStorage?.invoke()
+            if (s == "777;txx;usb") Env.writeUsbList(ctx)
+        }
         start()
     }
 
