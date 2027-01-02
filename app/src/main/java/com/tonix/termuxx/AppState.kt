@@ -47,6 +47,7 @@ class AppState(val ctx: Context) {
         CmdHistory.init(ctx)
         Env.repair(ctx)
         Telemetry.start(ctx)
+        UsbAccess.init(ctx)
         Storage.links(home)
         startService()
         if (Env.hasBootstrap(ctx) || settings.skipSetup.value) newTab()

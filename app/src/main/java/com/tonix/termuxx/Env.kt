@@ -57,6 +57,11 @@ object Env {
             "-b", "${fakeData.absolutePath}:$guestData",
             "-b", "$host:$GUEST",
             "-b", "${ctx.cacheDir.absolutePath}:$guestData/cache",
+            // Real device nodes, not proot's own emulated ones: USB-adapter and Wi-Fi tools
+            // (airmon-ng, wifite, nmcli, rfkill...) open /dev/bus/usb and /dev/rfkill directly.
+            "-b", "/dev",
+            "-b", "/sys",
+            "-b", "/proc",
             "-w", "$GUEST/home",
             "$GUEST/usr/bin/env",
             "-u", "LD_LIBRARY_PATH"
@@ -243,5 +248,21 @@ object Env {
         }
         env.putAll(extra)
         pb.directory(home(ctx))
+    }
+}
+
+/** Whether the app has been granted access to a specific attached USB device. */
+object UsbAccess {
+    private var manager: android.hardware.usb.UsbManager? = null
+
+    fun init(ctx: Context) {
+        manager = ctx.getSystemService(Context.USB_SERVICE) as android.hardware.usb.UsbManager
+    }
+
+    /** True once the user has approved the permission dialog for [deviceName] (e.g. "/dev/bus/usb/001/002"). */
+    fun granted(ctx: Context, deviceName: String): Boolean {
+        val um = manager ?: return false
+        val dev = um.deviceList.values.firstOrNull { it.deviceName == deviceName } ?: return false
+        return um.hasPermission(dev)
     }
 }

@@ -85,4 +85,19 @@ class PkgTest {
         val text = java.io.File(Env.home(ctx), ".txx/usb.json").readText()
         org.json.JSONArray(text)
     }
+
+    /** proot must expose the real device nodes these tools open, not emulate them. */
+    @Test fun rawDeviceNodesAreVisible() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val script = "ls -d /dev/bus/usb 2>&1; ls /sys/class/net 2>&1; cat /proc/net/wireless 2>&1; echo DONE-${'$'}((40+2))"
+        val pb = ProcessBuilder(Env.wrap(ctx, listOf("/bin/sh", "-c", script)))
+        pb.environment().clear(); pb.environment().putAll(Env.prootEnv(ctx))
+        pb.redirectErrorStream(true)
+        val p = pb.start()
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        out.lines().forEach { Log.i("TXXCHK", "CHK node> " + it) }
+        assertTrue(out, out.contains("DONE-42"))
+        assertTrue(out, out.contains("lo"))
+    }
 }
