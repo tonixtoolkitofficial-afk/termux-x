@@ -41,6 +41,29 @@ class PkgTest {
         p.waitFor()
         out.takeLast(3000).lines().forEach { Log.i("TXXTEST", it) }
         assertTrue(out.takeLast(1500), out.contains("TXX-42"))
+        compat(ctx)
+    }
+
+    /** Runs the everyday-Termux checklist from the login shell and requires every line to pass. */
+    private fun compat(ctx: android.content.Context) {
+        val script = InstrumentationRegistry.getInstrumentation().context.assets.open("compat.sh").readBytes()
+        java.io.File(Env.home(ctx), "compat.sh").writeBytes(script)
+        val (program, argv) = Env.shell(ctx)
+        val pb = ProcessBuilder(listOf(program) + argv.drop(1))
+        Env.apply(pb, ctx)
+        pb.redirectErrorStream(true)
+        val p = pb.start()
+        p.outputStream.use { it.write("bash ~/compat.sh\nexit\n".toByteArray()) }
+        val lines = ArrayList<String>()
+        // Stop at CHK-DONE: a daemon left running would otherwise keep the session open.
+        val reader = p.inputStream.bufferedReader()
+        while (true) {
+            val line = reader.readLine() ?: break
+            if (line.startsWith("CHK")) { lines.add(line); Log.i("TXXCHK", line) }
+            if (line == "CHK-DONE") break
+        }
+        p.destroy()
+        assertTrue(lines.joinToString("\n"), lines.any { it == "CHK-DONE" } && lines.none { it.startsWith("CHK FAIL") })
     }
 
     /** Prints what proot and apt say, so a CI failure can be read from the log. */
